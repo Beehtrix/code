@@ -105,7 +105,8 @@ import { createKeyScreen } from '../web/key-screen.js'
 import { call } from '../web/api.js'
 import { mergeDraft } from '../web/task-start.js'
 import { agentState, matchPath, plural, ranCommands, shellLines, timed, toolCalls, turns } from '../web/model.js'
-import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took, Working } from './Steps'
+import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took } from './Steps'
+import { useOfferParallel, Working } from './Live'
 import { Actions, BranchGlyph, Pinned, useReadAloud } from './Actions'
 import { ChangesView, DiffView } from './Changes'
 import { Pane, PanelBar, TAB_META, usePanelTabs } from './PanelBar'
@@ -387,7 +388,6 @@ function Thread({ agent, onOpen, onPaste }) {
   const waiting = agent.approvals.find((a) => !a.expired)
   const busy = !agent.demo && !agent.lost && agent.active?.state === 'running'
   const all = turns(agent.rows)
-  const last = agent.rows.at(-1)
   const on = { onOpen, onPaste, diffOf: diffsOf(agent), folder: agent.status.project }
   // The row under a message. Fork and Pin write to the saved thread: not in the demo, nor with the server not answering.
   // The message of a turn still running cannot be forked yet.
@@ -478,7 +478,7 @@ function Thread({ agent, onOpen, onPaste }) {
           {openApprovals && <HStack><Button label="Open approvals" variant="secondary" size="sm" onClick={openApprovals} /></HStack>}
         </VStack>
       ) : (
-        busy && <Working since={agent.rows.findLast((r) => r.role === 'user')?.at} step={last?.kind === 'group' && !last.items.at(-1)?.running ? last.items.at(-1)?.preview : ''} />
+        busy && <Working rows={agent.rows} />
       )}
     </ChatMessageList>
   )
@@ -1043,14 +1043,7 @@ export function App() {
     reveal(key)
   }
   useHotkeys(Object.entries(TAB_META).filter(([, t]) => t.keys).map(([id, t]) => ({ keys: t.keys, allowInInputs: true, onPress: () => openPanel(id) })))
-  // The Parallel execution tab appears when a run starts agents, without taking the person away from what they read.
-  const offered = useRef(new Set())
-  const run = agent.parallel.current ? `${agent.activeId}:${agent.parallel.current.key}` : ''
-  useEffect(() => {
-    if (!run || offered.current.has(run)) return
-    offered.current.add(run)
-    panel.add('parallel')
-  }, [run])
+  useOfferParallel(agent, panel.add)
   // The shell lives in its own origin's frame (ADR-127). It stays mounted across tabs once opened, so it keeps running.
   const shell = useRef(null)
   const pending = useRef('')
