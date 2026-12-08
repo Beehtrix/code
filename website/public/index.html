@@ -9,6 +9,9 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="Flisk Code: a coding agent that asks first">
 <meta property="og:description" content="Runs on your machine, stays in your folder, waits for your OK, and can undo.">
+<meta property="og:url" content="https://code.flisk.si/">
+<meta property="og:image" content="https://code.flisk.si/site/media/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="/site/site.css">
 <script src="/site/site.js" defer></script>
 </head>
@@ -30,6 +33,13 @@
 <p class="lede">A lean coding agent that runs on your machine and stays in your project folder. See every write and command before it happens, and undo file changes afterwards.</p>
 <p class="actions"><a class="button primary" href="https://github.com/flisk-sh/code/releases/latest/download/Flisk-Code-macOS.zip">Download for Mac</a><a class="button" href="#install">Install from source</a><a class="button" href="https://github.com/flisk-sh/code">Read the source</a></p>
 
+<img class="shot" src="/site/media/preview.webp" width="2560" height="1600" fetchpriority="high" alt="Flisk Code with a list of tasks, a finished Gomoku game task, three changed files with an Undo button, and a completed plan">
+<p class="note">The real app, filled with a sample project.</p>
+</div>
+
+<section class="wrap">
+<h2>Co-pilot or Autopilot</h2>
+<p class="lede">Co-pilot is the default: reads run, every write and shell command waits for you. Autopilot runs them without asking, after one confirmation per launch, and is never saved.</p>
 <div class="demo" id="demo" data-state="waiting">
 <p class="demo-bar"><b>Approvals</b><span aria-live="polite" id="status">1 waiting</span></p>
 <p class="tool">write_file <span>path: NOTES.md</span></p>
@@ -42,13 +52,6 @@
 <p class="actions when-undone">NOTES.md is gone again.<button class="button" type="button" data-set="waiting">Start over</button></p>
 </div>
 <p class="note">Try it. This is an illustration in your browser; no files are touched.</p>
-</div>
-
-<section class="wrap">
-<h2>Co-pilot or Autopilot</h2>
-<p class="lede">Co-pilot is the default: reads run, every write and shell command waits for you. Autopilot runs them without asking, after one confirmation per launch, and is never saved.</p>
-<img src="/site/media/task.webp" width="1600" height="1000" loading="lazy" alt="A finished task in Flisk Code: one file changed, with an Undo button, beside the Git panel">
-<p class="note">A sample project with a scripted test model.</p>
 </section>
 
 <section class="wrap" id="safety">
