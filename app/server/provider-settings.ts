@@ -103,6 +103,21 @@ export function saveSettings(path: string, value: Settings): void {
   renameSync(tmp, path)
 }
 
+const waitFor = (ms: number) => (ms >= 5_400_000 ? `${Math.round(ms / 3_600_000)} hours` : `${Math.max(1, Math.round(ms / 60_000))} minutes`)
+
+/** What a failed model request means, in words the person can act on. Never the key or the reply body. */
+export function explainFailure(e: { kind: string; status?: number; message: string; retryAfter?: number }, p: { label: string; model: string; baseUrl: string }): string {
+  const s = e.status
+  if (e.kind === 'auth') return `${p.label} refused the API key (${s}). Check the key in Settings.`
+  if (s === 402) return `${p.label} refused the request (402: out of credits). Check your key balance.`
+  if (s === 404) return `${p.label} does not know the model "${p.model}" at ${p.baseUrl} (404). Choose another model, or check the base URL in Settings.`
+  if (s === 413) return 'The request was too large for the model (413). Try a smaller question or start a new task.'
+  if (s === 429) return `${p.label}: rate limit or daily quota used up (429).${e.retryAfter ? ` It asks to wait about ${waitFor(e.retryAfter)}.` : ' Try again later, or choose another model.'}`
+  if (e.kind === 'network') return `Cannot reach ${p.baseUrl}${e.message.includes('timed out') ? ' (timed out)' : ''}. Check your connection and the base URL in Settings.`
+  if (e.kind === 'protocol') return `${p.label} sent a reply that could not be read. Try again, or choose another model.`
+  return `${p.label} failed the request (HTTP ${s}) for the model "${p.model}". Try again, or choose another model.`
+}
+
 // The provider's model ids. The key goes only as a bearer header; redirects are refused; the reply carries ids only.
 export async function listModels(baseUrl: string, key: string, f: typeof fetch = fetch): Promise<string[]> {
   const res = await f(`${baseUrl}/v1/models`, {

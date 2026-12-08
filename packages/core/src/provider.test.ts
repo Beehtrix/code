@@ -225,3 +225,15 @@ test('a stalled stream fails with a timeout error and no key', async () => {
   expect(e).toBeInstanceOf(InferenceError)
   expect(e.message).toBe('inference stream timed out')
 })
+test('a rate limit of hours fails at once and says how long; Stop ends the wait and sends nothing more', async () => {
+  let n = 0
+  const long = (async () => { n++; return new Response('{}', { status: 429, headers: { 'retry-after': '21600' } }) }) as unknown as typeof fetch
+  const e = await chat({ ...base, fetch: long }).catch((x) => x)
+  expect([e.kind, e.retryAfter, n]).toEqual(['rate-limit', 21_600_000, 1])
+  n = 0
+  const short = (async () => { n++; return new Response('{}', { status: 429 }) }) as unknown as typeof fetch
+  const stop = new AbortController()
+  const run = chat({ ...base, fetch: short, signal: stop.signal, sleep: () => new Promise<void>(() => stop.abort()) }).catch((x) => x)
+  expect((await run).message).toBe('inference request stopped')
+  expect(n).toBe(1)
+})

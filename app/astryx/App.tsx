@@ -177,7 +177,18 @@ function TaskItem({ task, onSelect }) {
 function Rail({ agent, onNewTask, onOpenKey, onSkills, handleRef }) {
   const toast = useToast()
   const [archived, setArchived] = useState(false)
-  const groups = groupByProject(agent.tasks.filter((t) => t.archived === archived).map((t) => ({ ...t, project: agent.rawTasks.find((r) => String(r.id) === t.id)?.project })), agent.status.project)
+  const [query, setQuery] = useState('')
+  // The ids that match the search, by name or by what was said, archived ones too. Null while not searching.
+  const [hits, setHits] = useState(null)
+  useEffect(() => {
+    let off = false
+    if (!query.trim() || DEMO) return setHits(null)
+    call(keyFetch, `/api/tasks?q=${encodeURIComponent(query.trim())}`)
+      .then((r) => !off && r?.ok && setHits(new Set(r.body.tasks.map((t) => String(t.id)))))
+      .catch(() => {})
+    return () => { off = true }
+  }, [query, agent.rawTasks.length])
+  const groups = groupByProject(agent.tasks.filter((t) => (hits ? hits.has(t.id) : t.archived === archived)).map((t) => ({ ...t, project: agent.rawTasks.find((r) => String(r.id) === t.id)?.project })), agent.status.project)
   return (
     <SideNav
       handleRef={handleRef}
@@ -202,11 +213,12 @@ function Rail({ agent, onNewTask, onOpenKey, onSkills, handleRef }) {
       }>
       <SideNavSection title="Menu" isHeaderHidden>
         <SideNavItem label="New Task" icon={PlusCircleIcon} href="#" endContent={<Text type="supporting" color="secondary">⌘N</Text>} onClick={(e) => { e.preventDefault(); onNewTask() }} />
-        <SideNavItem label="Open Workspace" icon={FolderPlusIcon} href="#" onClick={(e) => { e.preventDefault(); toast({ body: 'Open Workspace is not available yet', uniqueID: 'ws' }) }} />
+        <SideNavItem label="Open Workspace" icon={FolderPlusIcon} href="#" onClick={(e) => { e.preventDefault(); toast({ body: openApprovals ? 'To open another folder, press ⌘O (Choose Project Folder).' : 'To open another folder, stop Flisk Code and run: flisk-code <folder>', uniqueID: 'ws' }) }} />
         <SideNavItem label="Skills" icon={WandIcon} href="#" onClick={(e) => { e.preventDefault(); onSkills() }} />
       </SideNavSection>
       <SideNavSection title={archived ? 'Archived' : 'Tasks'} endContent={<Button label={archived ? 'Show current tasks' : 'Show archived tasks'} variant={archived ? 'secondary' : 'ghost'} size="sm" isIconOnly icon={<Icon icon={ArchiveBoxIcon} size="sm" />} onClick={() => setArchived((v) => !v)} />}>
-        {groups.length === 0 && <Text type="supporting" color="secondary">{archived ? 'No archived tasks.' : 'No tasks yet. Start one with New Task.'}</Text>}
+        <TextInput label="Search tasks" isLabelHidden size="sm" value={query} onChange={setQuery} placeholder="Search tasks" startIcon={MagnifyingGlassIcon} hasClear />
+        {groups.length === 0 && <Text type="supporting" color="secondary">{hits ? 'No task matches.' : archived ? 'No archived tasks.' : 'No tasks yet. Start one with New Task.'}</Text>}
         {groups.map(([name, items]) => (
           <SideNavItem key={name} label={name} icon={FolderIcon} collapsible={{ defaultIsCollapsed: false }}>
             <VStack gap={0.5}>
@@ -473,6 +485,10 @@ function Thread({ agent, onOpen, onPaste }) {
           <Checklist items={agent.goal.checklist} busy={busy} />
         </Card>
       )}
+      {/* The model picker below says which model the retry will use. */}
+      {saved && !agent.working && !agent.running && agent.rows.at(-1)?.role === 'assistant' && agent.rows.at(-1).text.startsWith('This turn failed.') && (
+        <HStack><Button label="Retry" variant="secondary" size="sm" icon={<Icon icon={ArrowPathIcon} size="sm" />} onClick={agent.rerun} /></HStack>
+      )}
       {agent.undo && <ChatSystemMessage>{agent.undo.title}{agent.undo.reason ? `: ${agent.undo.reason}` : ''}</ChatSystemMessage>}
       {waiting ? (
         <VStack gap={1} hAlign="stretch">
@@ -491,7 +507,11 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
   const toast = useToast()
   const effort = EFFORTS.find((m) => m.value === agent.effort) ?? EFFORTS[1]
   const soon = (what) => toast({ body: `${what} is not available yet`, uniqueID: what })
-  const [files, setFiles] = useState([])
+  // Attached files stay with the task they were added to.
+  const [filesBy, setFilesBy] = useState({})
+  const fileKey = agent.activeId ?? ''
+  const files = filesBy[fileKey] ?? []
+  const setFiles = (v) => setFilesBy((all) => ({ ...all, [fileKey]: typeof v === 'function' ? v(all[fileKey] ?? []) : v }))
   const [openModel, setOpenModel] = useState(0)
   const picker = useRef(null)
   // `/model` opens the picker; `/model nexus` (or a provider's label word, like fireworks) switches to it and its
@@ -540,9 +560,10 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
     <SkillMenu value={value} forced={skillsOpen} setForced={setSkillsOpen} onCommand={(name) => name === 'model' && switchModel('')}>
     <ChatComposer
       input={<ChatComposerInput onFiles={attach} />}
-      drawer={files.length ? (
+      drawer={files.length || agent.queued ? (
         <ChatComposerDrawer>
           <HStack gap={1} wrap="wrap">
+            {agent.queued && <Token label={`Queued until this turn ends: ${agent.queued.replace(/\s+/g, ' ').slice(0, 60)}`} onRemove={agent.unqueue} />}
             {files.map((f) => <Token key={f.name} label={f.name} icon={<Icon icon={PaperClipIcon} size="sm" />} onRemove={() => setFiles((all) => all.filter((x) => x !== f))} />)}
           </HStack>
         </ChatComposerDrawer>
@@ -933,12 +954,28 @@ function ProviderPanel({ status, setStatus, onSaved }) {
     setBusy(true)
     setMessage('')
     try {
-      if (keyValue.trim() !== '') {
+      const typed = keyValue.trim() !== ''
+      const fields = { [tab]: { baseUrl: draft.baseUrl, model: draft.model } }
+      if (typed) {
         const r = await call(keyFetch, '/api/key', { method: 'PUT', body: JSON.stringify({ key: keyValue, provider: tab }) })
         if (!r?.ok) { setMessage('That does not look like a valid key. Check for missing or extra characters.'); return }
         setKeyValue('')
       }
-      const r = await call(keyFetch, '/api/settings', { method: 'PUT', body: JSON.stringify({ active: tab, providers: { [tab]: { baseUrl: draft.baseUrl, model: draft.model } } }) })
+      // Before it is used for chat, a new key is tried against the model list, and a model has to be chosen.
+      if (!current?.agent && (typed || !draft.model)) {
+        const kept = await call(keyFetch, '/api/settings', { method: 'PUT', body: JSON.stringify({ providers: fields }) })
+        if (!kept?.ok) { setMessage('Check the base URL: https, or http on localhost only.'); return }
+        const list = await call(keyFetch, `/api/models?provider=${encodeURIComponent(tab)}`)
+        if (list?.ok) setModels((m) => ({ ...m, [tab]: list.body.models }))
+        const refused = /answered 40[13]/.test(String(list?.body?.error ?? ''))
+        if (refused || !draft.model) {
+          const now = await call(keyFetch, '/api/status')
+          if (now?.ok) setStatus(now.body)
+          setMessage(refused ? `${current.label} refused this key. Check it, then Save again.` : list?.ok ? 'Choose a model, then Save.' : 'Could not list models. Check the key, the base URL and your connection.')
+          return
+        }
+      }
+      const r = await call(keyFetch, '/api/settings', { method: 'PUT', body: JSON.stringify({ active: tab, providers: fields }) })
       if (!r?.ok) { setMessage('Check the base URL: https, or http on localhost only.'); return }
       setDrafts({})
       onSaved()
@@ -1055,7 +1092,11 @@ function SettingsDialog({ isOpen, onOpenChange, onChanged }) {
 export function App() {
   const agent = useAgent()
   const toast = useToast()
-  const [value, setValue] = useState('')
+  const agentId = agent.activeId ?? ''
+  // What is typed belongs to the task it was typed in, and stays there.
+  const [drafts, setDrafts] = useState({})
+  const value = drafts[agentId] ?? ''
+  const setValue = (v) => setDrafts((all) => ({ ...all, [agentId]: typeof v === 'function' ? v(all[agentId] ?? '') : v }))
   const [skillsOpen, setSkillsOpen] = useState(false)
   const [newOpen, setNewOpen] = useState(false)
   const [keyOpen, setKeyOpen] = useState(false)
@@ -1127,7 +1168,7 @@ export function App() {
     }
     window.addEventListener('message', onReady)
     return () => window.removeEventListener('message', onReady)
-  }, [agent.status.terminal])
+  }, [agent.status.terminal, agentId])
   const resize = useResizable({ defaultSize: Math.max(262, Math.min(380, Math.round(window.innerWidth * 0.3))), minSize: 240, maxSize: 760, autoSaveId: 'flisk-preview-8' })
   const confirm = useImperativeAlertDialog()
   agent.onUndo = () =>

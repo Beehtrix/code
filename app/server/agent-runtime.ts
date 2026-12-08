@@ -110,6 +110,14 @@ export function approvalPayload(taskId: string, call: { name: string; args: unkn
 const MAX_STEPS = 50
 const MAX_EARLIER_CHARS = 40_000
 const MAX_SUBAGENTS = 16
+// What one fan-out may hand back. It has to fit in the next request, or the budget cuts the last answers unsaid.
+const MAX_FAN_CHARS = 24_000
+const MAX_ANSWER_CHARS = 4000
+const cutTo = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)} [cut: ${s.length - max} more characters did not fit]` : s)
+// Stands in for the steps of a restored thread, in the model's history only.
+const STEPS_TAKEN = 'Steps already taken:'
+// How the row of a failed turn starts. The page offers Retry on it.
+const FAILED = 'This turn failed.'
 const SUBAGENT_STEPS = 6
 const SUBAGENT_SYSTEM = [
   'You are one of several agents working at the same time. Only what you answer is returned to the agent that asked.',
@@ -173,6 +181,7 @@ export class TaskAgent implements AgentSession {
   private fileId: string
   private stamp: string | null = null
   private unsaved = false
+  private closed = false
   // Set while an outside agent runs a turn: it can take minutes, so it can be stopped.
   private stopper: AbortController | null = null
   private readonly exec: ReturnType<typeof createExecutor>
@@ -231,7 +240,7 @@ export class TaskAgent implements AgentSession {
     // Tool results were never written to disk, so a model gets the words and one line for each step.
     let steps: string[] = []
     const noteSteps = () => {
-      if (steps.length) this.history.push({ role: 'user', content: `Steps already taken: ${steps.join('; ')}. Check before repeating any.` })
+      if (steps.length) this.history.push({ role: 'user', content: `${STEPS_TAKEN} ${steps.join('; ')}. Check before repeating any.` })
       steps = []
     }
     for (const [i, m] of saved.messages.entries()) {
@@ -253,7 +262,7 @@ export class TaskAgent implements AgentSession {
 
   // Writes the thread. A save that fails does not end the turn, and the thread says so.
   private keep(): void {
-    if (!this.o.keepThreads || !this.goal) return
+    if (!this.o.keepThreads || !this.goal || this.closed) return
     try {
       // Another window on the same data folder wrote this task. Its file stays; this copy gets its own.
       const onDisk = threadStamp(this.o.dataDir, this.fileId)
@@ -279,6 +288,31 @@ export class TaskAgent implements AgentSession {
 
   get messages(): readonly Message[] {
     return this.session.messages
+  }
+
+  // Readies a failed turn to run again: the same message, not a second copy of it.
+  retry(): boolean {
+    if (!this.session.messages.at(-1)?.content.startsWith(FAILED)) return false
+    // After a restart the history was rebuilt from the thread, so it ends with the failure row.
+    if (this.history.at(-1)?.content.startsWith(FAILED)) this.history.pop()
+    // Claude is sent the message again; a hosted model reads it from the history. The model may have changed in between.
+    if (!this.o.external?.()) this.history.push(...this.pendingUser.splice(0))
+    else if (!this.pendingUser.length) {
+      // After a hosted turn that took steps, the message is further up and goes along as what was said earlier.
+      const last = this.history.at(-1)
+      const asked = last?.role === 'user' && !last.content.startsWith(STEPS_TAKEN)
+      this.pendingUser.push(asked ? this.history.pop()! : { role: 'user', content: 'The last turn failed before it finished. Finish what was asked above. Check what is already done before repeating it.' })
+    }
+    return true
+  }
+
+  // Flisk Code is closing: end the running turn and its command. The file keeps saying it was running, which the
+  // next start reports.
+  close(): Promise<void> | null {
+    if (!this.stopper) return null
+    this.closed = true
+    this.stopper.abort()
+    return this.queue
   }
 
   // Called by routes-agent for user messages. Keeps the loop history and the transcript in step.
@@ -317,8 +351,8 @@ export class TaskAgent implements AgentSession {
       } catch (err) {
         const e = err as { code?: unknown; name?: string; hint?: unknown }
         // With no key nothing ran, and the caller takes the message back.
-        const hint = e.name === 'AgentError' && typeof e.hint === 'string' ? ` ${e.hint}` : ''
-        if (e.code !== 'no-key') this.say({ role: 'assistant', content: `This turn failed. What is above is kept. Send a message to continue.${hint}` })
+        const hint = typeof e.hint === 'string' ? ` ${e.hint}` : ''
+        if (e.code !== 'no-key') this.say({ role: 'assistant', content: `${FAILED} What is above is kept. Send a message to continue.${hint}` })
         throw err
       } finally {
         this.running = false
@@ -541,7 +575,11 @@ export class TaskAgent implements AgentSession {
       }))
       .filter((t) => t.prompt !== '')
     if (wanted.length === 0) return JSON.stringify({ ok: false, error: 'tasks: at least one prompt is required' })
-    const agents = await Promise.all(wanted.map((task, i) => this.runSubagent(task, call.id, i, signal)))
+    const share = Math.floor(MAX_FAN_CHARS / wanted.length)
+    const agents = (await Promise.all(wanted.map((task, i) => this.runSubagent(task, call.id, i, signal)))).map(({ label, answer }) => ({
+      label,
+      answer: cutTo(answer, Math.min(share, MAX_ANSWER_CHARS)),
+    }))
     return JSON.stringify({ ok: true, agents })
   }
 
@@ -568,12 +606,12 @@ export class TaskAgent implements AgentSession {
           }
         },
       })
-      const answer = result.text.trim().slice(0, 4000)
-      this.say({ role: 'tool', parent: id, done: result.stopReason === 'done' ? 'ok' : 'error', detail: answer || `stopped: ${result.stopReason}` })
+      const answer = result.text.trim()
+      this.say({ role: 'tool', content: '', parent: id, done: result.stopReason === 'done' ? 'ok' : 'error', detail: cutTo(answer, MAX_ANSWER_CHARS) || `stopped: ${result.stopReason}` })
       return { label: task.label, answer }
     } catch (err) {
-      const why = (err instanceof Error ? err.message : String(err)).slice(0, 1000)
-      this.say({ role: 'tool', parent: id, done: 'error', detail: why })
+      const why = String((err as { hint?: unknown }).hint ?? (err instanceof Error ? err.message : err)).slice(0, 1000)
+      this.say({ role: 'tool', content: '', parent: id, done: 'error', detail: why })
       return { label: task.label, answer: `error: ${why}` }
     }
   }
@@ -611,7 +649,7 @@ export class TaskAgent implements AgentSession {
       }
       if (task.prompt === '') throw new Error('agent(): a prompt is required')
       const index = made++
-      return slot(() => this.runSubagent(task, call.id, index, signal)).then((r) => r.answer)
+      return slot(() => this.runSubagent(task, call.id, index, signal)).then((r) => cutTo(r.answer, MAX_ANSWER_CHARS))
     }
     const parallel = async (thunks: unknown): Promise<unknown[]> => {
       if (!Array.isArray(thunks)) return []
@@ -636,7 +674,9 @@ export class TaskAgent implements AgentSession {
     try {
       const result = await Promise.race([fn(agent, parallel, pipeline, phase, log, undefined, budget), timer])
       const text = typeof result === 'string' ? result : safeJson(result)
-      return JSON.stringify({ ok: true, agents: made, result: text.slice(0, 4000) })
+      // The notice goes before the result, so a cut further down cannot remove it.
+      const cut = text.length > MAX_FAN_CHARS ? { truncated: `the result was ${text.length} characters; only the first ${MAX_FAN_CHARS} follow, the rest is missing` } : {}
+      return JSON.stringify({ ok: true, agents: made, ...cut, result: text.slice(0, MAX_FAN_CHARS) })
     } catch (err) {
       return JSON.stringify({ ok: false, agents: made, error: (err instanceof Error ? err.message : String(err)).slice(0, 500) })
     }
@@ -696,6 +736,8 @@ export interface AgentRuntime {
   restore(): { id: string; goal: Goal; session: TaskAgent }[]
   fork(from: string, taskId: string, upTo: number, goal: Goal): TaskAgent
   runTurn(taskId: string): Promise<void>
+  /** Ends every running turn and its commands, waiting a moment for them to die. */
+  close(): Promise<void>
   undo: { listChanges: typeof listChanges; undoTask: typeof undoTask; taskDiff: typeof taskDiff }
 }
 
@@ -720,6 +762,11 @@ export function createAgentRuntime(o: RuntimeOpts): AgentRuntime {
     },
     runTurn: async (taskId) => {
       await agents.get(taskId)?.run()
+    },
+    close: async () => {
+      const ending = [...agents.values()].flatMap((a) => a.close() ?? [])
+      // A command that ignores SIGTERM gets SIGKILL after 2 s (command.ts).
+      if (ending.length) await Promise.race([Promise.all(ending), sleep(3000)])
     },
     undo: { listChanges, undoTask, taskDiff },
   }

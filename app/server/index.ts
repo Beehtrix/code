@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
-import { chat, MAX_TOKENS_CAP, type Msg } from '../../packages/core/src/provider'
+import { chat, InferenceError, MAX_TOKENS_CAP, type Msg } from '../../packages/core/src/provider'
 import type { ChatFn } from '../../packages/core/src/loop'
 import { withTextTools } from '../../packages/core/src/text-tools'
 import { loadKey, redact, saveKey } from '../../packages/core/src/keystore'
@@ -16,7 +16,7 @@ import { listSkills, loadRemote, REMOTE_SOURCE, wantsRemote } from './skills'
 import { startTerminal } from './terminal'
 import { serveFile, staticFor } from './static'
 import { handleChanges, handleGit } from './routes-git'
-import { AGENT_NOTE, CLAUDE_MODELS, defaultSettings, listCatalog, listModels, loadSettings, presetOf, PRESETS, saveSettings, validateSettings, type Settings } from './provider-settings'
+import { AGENT_NOTE, CLAUDE_MODELS, defaultSettings, explainFailure, listCatalog, listModels, loadSettings, presetOf, PRESETS, saveSettings, validateSettings, type Settings } from './provider-settings'
 
 export interface Deps {
   keyPath?: string
@@ -80,12 +80,15 @@ export function start(port = 0, deps: Deps = {}) {
   const approvalSecret = randomBytes(24).toString('hex')
   const approval = startApprovals({ port: deps.approvalPort ?? 0, secret: approvalSecret, ttlMs: deps.approvalTtlMs })
   const approvalsLink = `${approval.url}/#${approvalSecret}`
-  const chatFn: ChatFn = withTextTools(({ messages, tools }) => {
+  const chatFn: ChatFn = withTextTools(({ messages, tools, signal }) => {
     const p = activeProvider()
     const key = loadKey(p.keyPath)
     if (!key) return Promise.reject(Object.assign(new Error('no key'), { code: 'no-key' }))
-    if (!p.model) return Promise.reject(new Error('choose a model'))
-    return chat({ baseUrl: p.baseUrl, key, model: p.model, messages, tools, fetch: deps.fetch, maxTokens: MAX_TOKENS_CAP, timeoutMs: 180_000 })
+    if (!p.model) return Promise.reject(Object.assign(new Error('choose a model'), { hint: `No model is chosen for ${p.label}. Pick one below the message box or in Settings.` }))
+    return chat({ baseUrl: p.baseUrl, key, model: p.model, messages, tools, signal, fetch: deps.fetch, maxTokens: MAX_TOKENS_CAP, timeoutMs: 180_000 }).catch((e) => {
+      // The thread and the composer both say why.
+      throw e instanceof InferenceError ? Object.assign(e, { hint: explainFailure(e, p) }) : e
+    })
   })
   // Claude (this computer) is not a chat backend: the person's own claude runs the whole turn (ADR-125).
   const claude = claudeOn
@@ -159,7 +162,7 @@ export function start(port = 0, deps: Deps = {}) {
       const denied = guard(req, opts)
       if (denied) return denied
       // A turn waits for approval cards and a long run: Bun would close the quiet request after seconds.
-      if (req.method === 'POST' && pathname.endsWith('/messages')) {
+      if (req.method === 'POST' && (pathname.endsWith('/messages') || pathname.endsWith('/retry'))) {
         srv.timeout(req, 0)
         // A remote skill has to be in memory before the message is appended (ADR-129).
         const sent = await req.clone().json().catch(() => null) as { content?: unknown } | null
@@ -264,8 +267,8 @@ export function start(port = 0, deps: Deps = {}) {
     approval: { server: approval.server, url: approval.url, secret: approvalSecret, link: approvalsLink },
     /** The link goes to the launcher's terminal only, like the approvals link. */
     terminal,
-    /** Stops any claude process and shell this server started. */
-    shutdown: async () => { terminal?.server.stop(true); await claude?.shutdown() },
+    /** Stops any claude process, command and shell this server started. */
+    shutdown: async () => { terminal?.server.stop(true); await claude?.shutdown(); await runtime.close() },
   }
 }
 

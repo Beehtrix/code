@@ -1,4 +1,4 @@
-// Agent route handler factory for /api/tasks, /api/tasks/:id/messages, /mode and /stop, /api/autopilot, /api/approvals /api/undo and /api/diff.
+// Agent route handler factory for /api/tasks, /api/tasks/:id/messages, /retry, /mode and /stop, /api/autopilot, /api/approvals /api/undo and /api/diff.
 // Mounted by index.ts behind guard(). Every dependency is injected as a narrow port, so this module never
 // imports the executor and never touches the filesystem directly. GET /api/approvals is the ADR-109 Decision 6 re-plan.
 // Approval decisions are NOT made here: they happen on the approval origin (ADR-105).
@@ -23,6 +23,8 @@ export interface AgentSession {
   readonly id: string
   readonly messages: readonly Message[]
   append(msg: Message): void
+  /** Readies the last turn to run again. False when it did not fail. */
+  retry?(): boolean
   /** Drops transcript entries after `length`; used only when there was no key to send with. */
   truncate?(length: number): void
   pending(): readonly PendingApproval[]
@@ -220,6 +222,17 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     const transcriptBefore = task.session.messages.length
     const goalBefore = task.goal
     task.session.append({ role: 'user', content: body.content })
+    return runTask(task, goalBefore, transcriptBefore)
+  }
+
+  // Runs the failed turn again, with the model chosen now. No message is added.
+  async function retryTurn(task: TaskRecord): Promise<Response> {
+    if (task.turns > 0) return json({ error: 'This task is still working. Wait for it, or press Stop.', code: 'busy' }, 409)
+    if (!task.session.retry?.()) return json({ error: 'Nothing failed here to try again.', code: 'nothing-to-retry' }, 409)
+    return runTask(task, task.goal, task.session.messages.length)
+  }
+
+  async function runTask(task: TaskRecord, goalBefore: Goal, transcriptBefore: number): Promise<Response> {
     if (task.goal.state === 'idle') task.goal = deps.goal.start(task.goal)
     task.turns++
     try {
@@ -235,8 +248,9 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
         return json({ error: 'No API key is saved. Add one in Settings, then send your message again.', code: 'no-key' }, 409)
       }
       const e = err as { name?: string; status?: unknown; kind?: unknown; hint?: unknown }
-      // An outside agent's failure carries its own safe sentence (never a token or a credential).
-      if (e?.name === 'AgentError' && typeof e.hint === 'string') return json({ error: e.hint, code: 'agent-failed', detail: { agent: true } }, 502)
+      // A failure that carries its own safe sentence (never a token or a credential) says it. `agent` tells the
+      // page to show that sentence as it is.
+      if (typeof e?.hint === 'string') return json({ error: e.hint, code: e.name === 'AgentError' ? 'agent-failed' : 'turn-failed', detail: { agent: true } }, 502)
       const detail = e?.name === 'InferenceError' && typeof e.status === 'number' ? { status: e.status, kind: String(e.kind ?? '') } : undefined
       return json({ error: 'agent turn failed, send a message to continue', code: 'turn-failed', ...(detail ? { detail } : {}) }, 502)
     } finally {
@@ -356,13 +370,16 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     const msgMatch = /^\/api\/tasks\/([^/]+)\/messages$/.exec(pathname)
     const stopMatch = /^\/api\/tasks\/([^/]+)\/stop$/.exec(pathname)
     const modeMatch = /^\/api\/tasks\/([^/]+)\/mode$/.exec(pathname)
-    const markMatch = /^\/api\/tasks\/([^/]+)\/(fork|pin)$/.exec(pathname)
+    const markMatch = /^\/api\/tasks\/([^/]+)\/(fork|pin|retry)$/.exec(pathname)
     const taskMatch = /^\/api\/tasks\/([^/]+)$/.exec(pathname)
     const owned = pathname === '/api/tasks' || taskMatch !== null || pathname === '/api/diff' || msgMatch !== null || stopMatch !== null || modeMatch !== null || markMatch !== null || pathname === '/api/autopilot' || pathname === '/api/approvals' || pathname === '/api/undo'
     if (!owned) return null
     try {
       if (pathname === '/api/tasks') {
-        if (req.method === 'GET') return json({ tasks: [...tasks.values()].map(summary) })
+        // `q` finds tasks by their name or by what was said in them, archived ones too.
+        const q = searchParams.get('q')?.toLowerCase()
+        const found = (t: TaskRecord) => !q || [t.goal.text, t.session.meta?.().title ?? '', ...t.session.messages.map((m) => m.content)].some((s) => s.toLowerCase().includes(q))
+        if (req.method === 'GET') return json({ tasks: [...tasks.values()].filter(found).map(summary) })
         if (req.method === 'POST') return await createTask(req)
         return notAllowed()
       }
@@ -394,7 +411,7 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
         if (req.method !== 'POST') return notAllowed()
         const task = lookup(markMatch[1]!)
         if (!task) return json({ error: 'unknown task' }, 404)
-        return await (markMatch[2] === 'fork' ? forkTask : pinMessage)(task, req)
+        return await ({ fork: forkTask, pin: pinMessage, retry: retryTurn }[markMatch[2] as 'fork' | 'pin' | 'retry'])(task, req)
       }
       if (pathname === '/api/autopilot') {
         if (req.method === 'GET') return json({ state: deps.autopilot?.state() ?? 'off' })

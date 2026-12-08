@@ -2,7 +2,7 @@
 // Data layer for the Astryx UI: one hook that polls the same API the vanilla UI used (api.js, model.js,
 // git-panel-view.js) and exposes state plus actions. No rendering here.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { autopilotState, call, createTask, describeTurnError, forkTask, getBranchChanges, getBranchDiff, getChanges, getDiff, listApprovals, listMessages, listTasks, lostServer, lostServerMessage, pinMessage, resetModes, sendMessage, setTaskMode, stopTask, undoTask, updateTask } from '../web/api.js'
+import { autopilotState, call, createTask, describeTurnError, forkTask, getBranchChanges, getBranchDiff, getChanges, getDiff, listApprovals, listMessages, listTasks, lostServer, lostServerMessage, pinMessage, resetModes, retryTurn, sendMessage, setTaskMode, stopTask, undoTask, updateTask } from '../web/api.js'
 import { approvalCards, changeSummaryCard, goalCard, parallelRuns, sidebarTasks, transcriptRows, undoCard } from '../web/model.js'
 import { groupSteps } from '../web/step-groups.js'
 import { buildGitPanelView } from '../web/git-panel-view.js'
@@ -72,6 +72,28 @@ export function useAgent() {
   // The task a message is on its way to.
   const [sending, setSending] = useState(null)
   const sent = (id) => setSending((now) => (now === id ? null : now))
+  // A follow-up typed while its task works, by task id. It is sent when the turn ends.
+  const [queued, setQueued] = useState({})
+  const queuedRef = useRef(queued)
+  queuedRef.current = queued
+  const tasksRef = useRef(tasks)
+  tasksRef.current = tasks
+  const sendingRef = useRef(sending)
+  sendingRef.current = sending
+  const lostRef = useRef(lost)
+  lostRef.current = lost
+  const drop = (id) => {
+    const { [id]: _gone, ...rest } = queuedRef.current
+    queuedRef.current = rest
+    setQueued(rest)
+  }
+  // After Stop or a failed turn the follow-up goes back to the composer instead of being sent by itself.
+  const unqueue = useCallback((id) => {
+    const text = queuedRef.current[id]
+    if (text === undefined) return
+    drop(id)
+    setRetry((r) => ({ ...r, [id]: r[id] ? `${r[id]}\n${text}` : text }))
+  }, [])
   // The mode for the next new task. A task that exists shows the mode the server holds for it.
   const [newMode, setNewMode] = useState(DEMO ? DEMO_COMPOSER.mode : 'ask')
   // Set while an Autopilot pick waits for its confirmation on the approvals page: { id } of the task, or null for a new one.
@@ -180,12 +202,15 @@ export function useAgent() {
         /* keep defaults */
       }
     })()
-    // Poll only while the page is visible; catch up once when it becomes visible again.
+    // Poll while the page is visible, and in the background only while a task works, so the tab title can say that it
+    // needs the person or has finished. Catch up once when the page becomes visible again.
     const tick = () => {
-      if (!document.hidden) refresh()
+      if (!document.hidden || tasksRef.current.some((t) => t.working)) refresh()
     }
     const onVisible = () => {
-      if (!document.hidden) refresh()
+      if (document.hidden) return
+      if (document.title.startsWith('Finished')) document.title = 'flisk-code'
+      refresh()
     }
     const t = setInterval(tick, REFRESH_MS)
     const c = setInterval(() => setClock((n) => n + 1), 60000)
@@ -259,7 +284,10 @@ export function useAgent() {
         // The poll that follows shows the task as working without waiting for the next tick.
         deliver: (id, goal) => (setTimeout(refresh, 300), sendMessage(fetchImpl, id, goal, effort)),
         // With no task made, the error is about the one that was asked for here.
-        onNotice: (text) => setNotice(text, made ?? activeRef.current),
+        onNotice: (text) => {
+          setNotice(text, made ?? activeRef.current)
+          unqueue(made)
+        },
         onRunning: (on) => (on ? setSending(made) : sent(made)),
         onDone: refresh,
         onFailed: (text, id) => setRetry((r) => ({ ...r, [String(id)]: text })),
@@ -268,21 +296,17 @@ export function useAgent() {
     [effort, newMode, refresh, select],
   )
 
-  const send = useCallback(
-    async (content) => {
-      const text = content.trim()
-      if (text === '' || DEMO) return false
-      if (!activeRef.current) {
-        return startTask(text)
-      }
-      const id = activeRef.current
+  // One turn of an existing task: a new message, or with `content` null the failed turn again.
+  const deliver = useCallback(
+    async (id, content) => {
       setSending(id)
+      sendingRef.current = id
       try {
         setNotice('', id)
         // "Changes undone" is about the turns before this one.
         setUndo(null)
         setTimeout(refresh, 300)
-        await sendMessage(fetchImpl, id, text, effort)
+        await (content === null ? retryTurn(fetchImpl, id) : sendMessage(fetchImpl, id, content, effort))
         await refresh()
         return true
       } catch (err) {
@@ -291,19 +315,61 @@ export function useAgent() {
         if (err?.name !== 'ApiError' && (await listTasks(fetchImpl).catch(() => [])).some((t) => t.id === id && t.canStop)) {
           return true
         }
-        // A lost server has its own line in the composer; the refresh below draws it.
-        if (lostServer(err)) refresh()
-        else setNotice(describeTurnError(err), id)
+        unqueue(id)
+        // A lost server has its own line in the composer; the refresh draws it.
+        if (!lostServer(err)) setNotice(describeTurnError(err), id)
+        refresh()
         // Hand the text back to this task's composer, even if the person has moved to another task meanwhile.
         // Not after a failed turn (502): the transcript keeps the message.
-        if (err?.status !== 502) setRetry((r) => ({ ...r, [id]: text }))
+        if (content !== null && err?.status !== 502) setRetry((r) => ({ ...r, [id]: content }))
         return false
       } finally {
+        sendingRef.current = null
         sent(id)
       }
     },
-    [effort, refresh, startTask],
+    [effort, refresh],
   )
+
+  const send = useCallback(
+    async (content) => {
+      const text = content.trim()
+      if (text === '' || DEMO) return false
+      const id = activeRef.current
+      if (!id) return startTask(text)
+      if (!lostRef.current && (sendingRef.current === id || tasksRef.current.find((t) => String(t.id) === id)?.working)) {
+        const next = { ...queuedRef.current, [id]: queuedRef.current[id] ? `${queuedRef.current[id]}\n\n${text}` : text }
+        queuedRef.current = next
+        setQueued(next)
+        setNotice('', id)
+        return true
+      }
+      return deliver(id, text)
+    },
+    [deliver, startTask],
+  )
+
+  useEffect(() => {
+    if (lost) return
+    for (const [id, text] of Object.entries(queued)) {
+      const task = tasks.find((t) => String(t.id) === id)
+      if (!task || task.working || sending === id || queuedRef.current[id] === undefined) continue
+      drop(id)
+      deliver(id, text)
+    }
+  }, [tasks, queued, sending, lost, deliver])
+
+  const rerun = useCallback(() => activeRef.current && !DEMO && deliver(activeRef.current, null), [deliver])
+
+  // The tab says when a task waits for the person, or finished while they were elsewhere.
+  const anyWaiting = !lost && tasks.some((t) => t.waiting)
+  const anyWorking = !lost && tasks.some((t) => t.working)
+  const wasWorking = useRef(false)
+  useEffect(() => {
+    const finished = wasWorking.current && !anyWorking && document.hidden
+    wasWorking.current = anyWorking
+    document.title = anyWaiting ? 'Needs you · flisk-code' : finished ? 'Finished · flisk-code' : 'flisk-code'
+  }, [anyWaiting, anyWorking])
 
   const undoAll = useCallback(async () => {
     if (!activeRef.current || DEMO) return
@@ -319,6 +385,7 @@ export function useAgent() {
   const stopThread = useCallback(async (id) => {
     if (!id || DEMO) return
     try {
+      unqueue(id)
       await stopTask(fetchImpl, id)
       await refresh()
     } catch (err) {
@@ -426,6 +493,9 @@ export function useAgent() {
       select,
       startTask,
       send,
+      rerun,
+      queued: queued[activeId] ?? '',
+      unqueue: () => unqueue(activeId),
       undoAll,
       stop,
       stopThread,
@@ -435,6 +505,6 @@ export function useAgent() {
       branchDiff,
       clearNotice,
     }),
-    [sidebar, tasks, active, activeId, rows, working, parallel, otherRunning, approvals, changesCard, goal, git, undo, doc, status, notices, lost, here, fork, pin, retry, clearRetry, sending, mode, confirming, setMode, refreshStatus, effort, branch, modelLabel, select, startTask, send, undoAll, stop, stopThread, update, fileDiff, branchChanges, branchDiff, clearNotice],
+    [sidebar, tasks, active, activeId, rows, working, parallel, otherRunning, approvals, changesCard, goal, git, undo, doc, status, notices, lost, here, fork, pin, retry, clearRetry, sending, mode, confirming, setMode, refreshStatus, effort, branch, modelLabel, select, startTask, send, rerun, queued, undoAll, stop, stopThread, update, fileDiff, branchChanges, branchDiff, clearNotice],
   )
 }

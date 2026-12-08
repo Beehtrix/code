@@ -87,3 +87,8 @@ test('binary and oversized files are refused, and secrets are masked', async () 
   expect(got.refused).toHaveLength(2)
   expect(got.files).toEqual([{ name: '.env', text: 'DB_PASSWORD=[redacted]' }])
 })
+
+test("a saved Flisk key lists Flisk's own models too, without repeating a catalog row", () => {
+  const own = buildRows([{ id: 'flisk', label: 'Flisk inference', hasKey: true }], catalog, { flisk: ['flisk-wolf-chat', 'flisk-big'] })
+  expect(own.filter((r) => r.provider === 'flisk' && r.kind === 'use').map((r) => r.id)).toEqual(['flisk/flisk-wolf-chat', 'flisk/flisk-big'])
+})
