@@ -1,0 +1,9 @@
+# The Flisk Code website: static files only. Deploy: cd website && bunx wrangler@4 deploy
+# code.flisk.si serves the hosted app (docs/adr/0124-hosted-code-flisk-si.md), so the site has its own address.
+# The custom domain needs no DNS record of its own; Cloudflare creates it.
+name = "flisk-code-site"
+compatibility_date = "2026-11-09"
+routes = [{ pattern = "getcode.flisk.si", custom_domain = true }]
+
+[assets]
+directory = "./public"
