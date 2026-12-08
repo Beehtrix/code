@@ -590,3 +590,72 @@ test('a pin is on disk across a restart, and a fork takes the thread up to one m
   expect(sent.at(-1)!.prompt).not.toContain('Person: two')
   rmSync(dataDir, { recursive: true, force: true })
 })
+
+test('a thread with subagents is saved; each answer gets a share of the result', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-rt-keep-root-'))
+  const data = mkdtempSync(join(tmpdir(), 'agent-rt-keep-data-'))
+  const fan: Reply = { text: '', model: 'test', toolCalls: [{ id: 's3', name: 'subagents', args: { tasks: Array.from({ length: 16 }, (_, i) => ({ prompt: `look ${i}`, label: `L${i}` })) } }] }
+  const chat: ChatFn = async ({ messages }) => (messages[0]!.role === 'system' ? says('x'.repeat(3900)) : messages.at(-1)!.role === 'tool' ? says('final') : fan)
+  const agent = new TaskAgent({ chat, root, dataDir: data, keepThreads: true, approvals: { open: () => 'appr', status: () => 'pending' } }, 'task-keep', 'ask', { text: 'fan', state: 'running', checklist: [] } as never)
+  agent.append({ role: 'user', content: 'run many' })
+  await agent.run()
+  const saved = JSON.parse(readFileSync(join(data, 'threads', 'task-keep.json'), 'utf8')) as { messages: { done?: string; content: string }[] }
+  expect(saved.messages.filter((m) => m.done)).toHaveLength(16)
+  expect(saved.messages.at(-1)!.content).toBe('final')
+  const history = (agent as unknown as { history: { tool_call_id?: string; content: string }[] }).history
+  const result = JSON.parse(history.find((m) => m.tool_call_id === 's3')!.content) as { agents: { answer: string }[] }
+  expect(result.agents.every((a) => a.answer.includes('did not fit'))).toBe(true)
+  // Two agents have room to spare, so the cap on one answer is what cuts: that is said too.
+  const two: Reply = { ...fan, toolCalls: [{ id: 's2', name: 'subagents', args: { tasks: [{ prompt: 'a' }, { prompt: 'b' }] } }] }
+  const few = new TaskAgent({ chat: async ({ messages }) => (messages[0]!.role === 'system' ? says('y'.repeat(9000)) : messages.at(-1)!.role === 'tool' ? says('final') : two), root, dataDir: data, approvals: { open: () => 'appr', status: () => 'pending' } }, 'task-few', 'ask')
+  few.append({ role: 'user', content: 'run two' })
+  await few.run()
+  expect((few as unknown as { history: { tool_call_id?: string; content: string }[] }).history.find((m) => m.tool_call_id === 's2')!.content.split('[cut: 5000 more').length).toBe(3)
+  rmSync(root, { recursive: true, force: true })
+  rmSync(data, { recursive: true, force: true })
+})
+
+test('Retry runs a failed turn again without a second copy of the message, hosted or outside agent', async () => {
+  for (const outside of [false, true]) {
+    const data = mkdtempSync(join(tmpdir(), 'agent-rt-retry-'))
+    const seen: string[] = []
+    let fail = true
+    const answer = (text: string) => {
+      seen.push(text)
+      if (fail) throw Object.assign(new Error('down'), { hint: 'The provider is down.' })
+      return 'ok now'
+    }
+    const agent = new TaskAgent(
+      { chat: async ({ messages }) => says(answer(messages.map((m) => m.content).join('|'))), root: data, dataDir: data, approvals: { open: () => 'appr', status: () => 'pending' }, external: () => (outside ? async (turn) => answer(turn.prompt) : null) },
+      'task-retry',
+      'ask',
+    )
+    agent.append({ role: 'user', content: 'do the thing' })
+    expect(agent.retry()).toBe(false)
+    await agent.run().catch(() => undefined)
+    expect(agent.messages.at(-1)!.content).toContain('The provider is down.')
+    fail = false
+    expect(agent.retry()).toBe(true)
+    await agent.run()
+    expect(seen[1]!.split('do the thing')).toHaveLength(2)
+    expect(agent.messages.filter((m) => m.role === 'user')).toHaveLength(1)
+    rmSync(data, { recursive: true, force: true })
+  }
+})
+
+test('Retry on Claude after a hosted turn that took a step still sends it something to do', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-rt-switch-'))
+  let outside = false
+  let sent = ''
+  const step: Reply = { text: '', model: 'test', toolCalls: [{ id: 'l1', name: 'list_dir', args: { path: '.' } }] }
+  const chat: ChatFn = async ({ messages }) => { if (messages.at(-1)!.role === 'tool') throw new Error('down'); return step }
+  const agent = new TaskAgent({ chat, root, dataDir: root, approvals: { open: () => 'appr', status: () => 'pending' }, external: () => (outside ? async (turn) => { sent = turn.prompt; return 'ok' } : null) }, 'task-switch', 'ask')
+  agent.append({ role: 'user', content: 'list the files' })
+  await agent.run().catch(() => undefined)
+  outside = true
+  expect(agent.retry()).toBe(true)
+  await agent.run()
+  expect(sent).toContain('Person: list the files')
+  expect(sent).toMatch(/The new message:\n\nThe last turn failed before it finished/)
+  rmSync(root, { recursive: true, force: true })
+})

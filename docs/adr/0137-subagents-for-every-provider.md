@@ -20,5 +20,5 @@ Parallel execution worked only through Claude (this computer): the runtime grew 
 - "Run 5 agents" works on any model; each gets its own context, so five looks cost about five times one look.
 - Subagents cannot change anything, so they cannot collide with each other or skip an approval. A task that needs writes does those itself after the answers arrive.
 - The panel's "Parallel agents need Claude (this computer)" line is gone.
-- Token budget: each nested loop keeps the default request budget; the parent's context holds only the combined answer (capped at 4000 characters per agent).
+- Token budget: each nested loop keeps the default request budget; the parent's context holds only the combined answer (capped at 4000 characters per agent and 24,000 characters in all, shared evenly; a cut says so, and a `workflow` result has the same total cap).
 - Not a script runner itself: for plans too big for one tool call, or when order matters, use the `workflow` tool (ADR-138).

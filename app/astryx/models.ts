@@ -80,17 +80,17 @@ export function buildRows(providers: Provider[], catalog: CatalogModel[], provid
   for (const m of catalog.filter((x) => x.free)) {
     add({ id: `flisk/${m.model}`, label: m.name, company: companyOf(m.model, 'flisk'), group: FREE, provider: 'flisk', providerName: 'Flisk', kind: 'use', model: m.model })
   }
-  // Every other provider keeps its key here and lists its own models (OpenCode Go, Nexus). Flisk's list comes from its catalog.
+  // A provider with a saved key lists its own models too. Flisk's catalog rows above are not repeated.
   const keyed = providers.filter((x) => !x.agent && x.id !== 'flisk')
-  for (const p of keyed.filter((x) => x.hasKey)) {
+  for (const p of providers.filter((x) => !x.agent && x.hasKey)) {
     // Fireworks ids are paths ("accounts/fireworks/models/..."); the last part is the name a person reads. The same
     // name can appear twice under different paths ("auto" and "accounts/fireworks/models/auto"), so the first wins.
     const seen = new Set<string>()
     for (const m of providerModels[p.id] ?? []) {
       const label = m.slice(m.lastIndexOf('/') + 1)
-      if (seen.has(label)) continue
+      if (seen.has(label) || rows.some((r) => r.id === `${p.id}/${m}`)) continue
       seen.add(label)
-      add({ id: `${p.id}/${m}`, label, company: companyOf(m, p.id), group: p.label, provider: p.id, providerName: p.label, kind: 'use', model: m })
+      add({ id: `${p.id}/${m}`, label, company: companyOf(m, p.id), group: p.label, provider: p.id, providerName: p.id === 'flisk' ? 'Flisk' : p.label, kind: 'use', model: m })
     }
   }
   for (const m of catalog.filter((x) => !x.free)) {

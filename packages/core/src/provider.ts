@@ -12,6 +12,8 @@ export const DEFAULT_MAX_TOKENS = 1024
 export const DEFAULT_TIMEOUT_MS = 60_000
 export const DEFAULT_ATTEMPTS = 3
 export const MAX_RETRY_AFTER_MS = 30_000
+// A rate limit that asks for longer than this (a daily quota) is not worth retrying: it fails at once and says so.
+export const GIVE_UP_AFTER_MS = 120_000
 const BACKOFF_MS = 250
 
 export type InferenceErrorKind = 'auth' | 'rate-limit' | 'server' | 'network' | 'client' | 'protocol'
@@ -20,6 +22,8 @@ export type InferenceErrorKind = 'auth' | 'rate-limit' | 'server' | 'network' | 
 export class InferenceError extends Error {
   kind: InferenceErrorKind
   status?: number
+  /** How long a long rate limit asks to wait. */
+  retryAfter?: number
   constructor(kind: InferenceErrorKind, message: string, status?: number) {
     super(message)
     this.name = 'InferenceError'
@@ -34,6 +38,8 @@ export interface ChatOpts {
   fetch?: typeof fetch
   sleep?: (ms: number) => Promise<void>
   random?: () => number
+  /** Aborted by Stop: ends the request in flight and any wait before the next attempt. */
+  signal?: AbortSignal
 }
 
 const RETRYABLE = new Set<InferenceErrorKind>(['network', 'rate-limit', 'server'])
@@ -48,12 +54,12 @@ function statusError(status: number): InferenceError {
 }
 
 /** Retry-After as milliseconds: delta-seconds or an HTTP date. Undefined when absent or past. Capped. */
-export function retryAfterMs(v: string | null, now = Date.now()): number | undefined {
+export function retryAfterMs(v: string | null, now = Date.now(), cap = MAX_RETRY_AFTER_MS): number | undefined {
   if (v === null || v.trim() === '') return undefined
   const secs = Number(v)
   const ms = Number.isFinite(secs) ? secs * 1000 : Date.parse(v) - now
   if (!Number.isFinite(ms) || ms < 0) return undefined
-  return Math.min(ms, MAX_RETRY_AFTER_MS)
+  return Math.min(ms, cap)
 }
 
 function payload(o: ChatOpts, extra: Record<string, unknown> = {}) {
@@ -84,6 +90,7 @@ async function send(o: ChatOpts, body: unknown): Promise<Sent> {
   for (let n = 1; ; n++) {
     let err: InferenceError
     let retryAfter: number | undefined
+    if (o.signal?.aborted) throw new InferenceError('network', 'inference request stopped')
     const ctl = new AbortController()
     let timedOut = false
     const timer = setTimeout(() => { timedOut = true; ctl.abort() }, o.timeoutMs ?? DEFAULT_TIMEOUT_MS)
@@ -94,19 +101,26 @@ async function send(o: ChatOpts, body: unknown): Promise<Sent> {
         headers: { 'content-type': 'application/json', authorization: `Bearer ${o.key}` },
         body: JSON.stringify(body),
         redirect: 'error', // a redirect could resend the bearer key to another host
-        signal: ctl.signal,
+        signal: o.signal ? AbortSignal.any([ctl.signal, o.signal]) : ctl.signal,
       })
       if (res.ok) return { ...sent, res }
       clearTimeout(timer)
       err = statusError(res.status)
       retryAfter = retryAfterMs(res.headers.get('retry-after'))
+      const asked = retryAfterMs(res.headers.get('retry-after'), Date.now(), Infinity)
+      if (err.kind === 'rate-limit' && asked !== undefined && asked > GIVE_UP_AFTER_MS) err.retryAfter = asked
     } catch {
       clearTimeout(timer)
       err = new InferenceError('network', timedOut ? 'inference request timed out' : 'inference network error')
     }
-    if (n >= attempts || !RETRYABLE.has(err.kind)) throw err
+    if (n >= attempts || !RETRYABLE.has(err.kind) || err.retryAfter !== undefined) throw err
     const backoff = BACKOFF_MS * 2 ** (n - 1) * (0.5 + random() / 2)
-    await sleep(retryAfter === undefined ? backoff : Math.max(backoff, retryAfter))
+    let wake = () => {}
+    const stopped = new Promise<void>((resolve) => { wake = resolve })
+    o.signal?.addEventListener('abort', wake, { once: true })
+    if (o.signal?.aborted) wake()
+    await Promise.race([sleep(retryAfter === undefined ? backoff : Math.max(backoff, retryAfter)), stopped])
+    o.signal?.removeEventListener('abort', wake)
   }
 }
 

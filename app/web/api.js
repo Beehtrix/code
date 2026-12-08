@@ -127,6 +127,11 @@ const post = (fetchImpl, url, body) => call(fetchImpl, url, { method: 'POST', bo
   return must(r)
 })
 
+// Runs a failed turn again, with the model chosen now. No message is added.
+export function retryTurn(fetchImpl, taskId) {
+  return post(fetchImpl, `/api/tasks/${encodeURIComponent(taskId)}/retry`, {})
+}
+
 // A new task holding the transcript up to and including message `upTo`.
 export function forkTask(fetchImpl, taskId, upTo) {
   return post(fetchImpl, `/api/tasks/${encodeURIComponent(taskId)}/fork`, { upTo })

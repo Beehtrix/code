@@ -56,8 +56,8 @@ export function ModelPicker({ label, onChanged, onOpenSettings, openSignal = 0 }
     if (!catalog?.length) call(keyFetch, '/api/catalog').then((r) => setCatalog(r?.ok && Array.isArray(r.body?.models) ? r.body.models : [])).catch(() => setCatalog([]))
   }, [isOpen, status?.active])
   const providers = status?.providers ?? []
-  // A provider with a saved key lists its models from its own /v1/models; Flisk's list comes from the catalog.
-  const keyed = providers.filter((p) => p.hasKey && !p.agent && p.id !== 'flisk')
+  // A provider with a saved key lists its models from its own /v1/models; Flisk's catalog adds the public ones.
+  const keyed = providers.filter((p) => p.hasKey && !p.agent)
   useEffect(() => {
     if (!isOpen) return
     for (const p of keyed) {
