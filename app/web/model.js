@@ -273,12 +273,14 @@ export function changeSummaryCard(summary) {
   }
 }
 
-// UndoResult is { status: 'undone' | 'refused', summary, reason? } from undo.ts.
+// UndoResult is { status: 'undone' | 'partial' | 'refused', summary, reason?, skipped?: [{ path, reason }] } from undo.ts.
 export function undoCard(result) {
   if (!result) return null
   const summary = changeSummaryCard(result.summary)
-  if (result.status === 'undone') return { status: 'undone', title: 'Changes undone', reason: null, summary }
-  return { status: 'refused', title: 'Undo refused', reason: String(result.reason ?? ''), summary }
+  const skipped = (result.skipped ?? []).map((k) => ({ path: String(k.path), reason: String(k.reason) }))
+  if (result.status === 'undone') return { status: 'undone', title: 'Changes undone', reason: null, summary, skipped }
+  if (result.status === 'partial') return { status: 'partial', title: `Undone, ${plural(skipped.length, 'file')} skipped`, reason: null, summary, skipped }
+  return { status: 'refused', title: 'Undo refused', reason: String(result.reason ?? ''), summary, skipped }
 }
 
 // Git panel from git_read output: { branch, changes: [{ path, status }], commits: [{ hash, subject }] }.

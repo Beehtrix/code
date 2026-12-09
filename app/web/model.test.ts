@@ -156,6 +156,11 @@ describe('changeSummaryCard and undoCard', () => {
 
   test('null input gives null', () => {
     expect(changeSummaryCard(null)).toBeNull()
+    expect(undoCard({ status: 'partial', summary, skipped: [{ path: 'b.ts', reason: 'b.ts changed' }] })).toMatchObject({
+      status: 'partial',
+      title: 'Undone, 1 file skipped',
+      skipped: [{ path: 'b.ts', reason: 'b.ts changed' }],
+    })
     expect(undoCard(undefined)).toBeNull()
   })
 })
