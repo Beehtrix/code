@@ -2,6 +2,7 @@
 // loop (loop.ts) and the provider chat into the object routes-agent.ts expects. Approvals are minted on the
 // approval origin (approval.ts, the only minter); this module only waits for the decision and reads status.
 import { fromRemote, loadSkills } from './skills'
+import { copyImages, deleteImages, readImage, saveImages, type Pic } from './images'
 import { deleteThread, loadThreads, saveThread, threadStamp, type Thread } from './threads'
 import type { ChecklistItem, Goal } from '../../packages/core/src/goal'
 import type { Effort } from '../../packages/core/src/policy'
@@ -346,7 +347,17 @@ export class TaskAgent implements AgentSession {
   append(msg: Message): void {
     // The transcript row keeps the text; image bytes stay in memory and never reach the thread on disk (ADR-141).
     const { images, ...plain } = msg
-    this.session.append(msg.role === 'user' ? { ...plain, at: Date.now() } : plain)
+    // The bytes are saved beside the thread (owner-only, capped); the row keeps only their ids (ADR-141, item 7).
+    let pics: Pic[] = []
+    if (images?.length && this.o.keepThreads) {
+      try {
+        pics = saveImages(this.o.dataDir, this.id, images)
+      } catch (e) {
+        console.error(`could not save images of task ${this.id}: ${(e as Error).message}`)
+      }
+    }
+    const row = pics.length ? { ...plain, pics } : plain
+    this.session.append(msg.role === 'user' ? { ...row, at: Date.now() } : row)
     // The transcript keeps what was typed; the model gets the skill's text (ADR-129).
     const skipped: string[] = []
     const skill = msg.role === 'user' && this.o.skillsDir ? loadSkills(msg.content, this.o.skillsDir, (name, why) => skipped.push(`Skill ${name} not loaded: ${why}`)) : null
@@ -408,10 +419,19 @@ export class TaskAgent implements AgentSession {
     this.effort = effort
   }
 
+  /** The bytes of a picture this task's messages hold, with its type. Null for anything else. */
+  image(id: string): { bytes: Uint8Array; mediaType: string } | null {
+    const pic = this.session.messages.flatMap((m) => m.pics ?? []).find((p) => p.id === id)
+    const bytes = pic ? readImage(this.o.dataDir, this.id, id) : null
+    return pic && bytes ? { bytes, mediaType: pic.mediaType } : null
+  }
+
   // The thread's file goes for good, and nothing writes it again.
   remove(): void {
     this.deleted = true
     deleteThread(this.o.dataDir, this.fileId)
+    // A second copy (another window) shares the id; the file that kept the id owns the pictures.
+    if (this.fileId === this.id) deleteImages(this.o.dataDir, this.id)
   }
 
   meta(): { title?: string; archived: boolean; pinned?: boolean; usage: { input: number; output: number; cacheRead: number; cacheWrite: number } } {
@@ -445,6 +465,7 @@ export class TaskAgent implements AgentSession {
     const messages = this.session.messages.slice(0, upTo + 1).map((m) => ({ ...m }))
     const copy = new TaskAgent(this.o, id, 'ask', goal, { id, root: this.o.root, goal, messages, claude: { id: randomUUID(), started: false, seen: 0 }, running: false, createdAt: Date.now(), outside: this.outside })
     copy.taint = this.taint
+    copyImages(this.o.dataDir, this.id, id, messages.flatMap((m) => m.pics ?? []))
     copy.keep()
     return copy
   }

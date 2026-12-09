@@ -67,6 +67,8 @@ export async function serveFile(name: string, headers: Record<string, string>): 
   const type = TYPES[name.slice(name.lastIndexOf('.') + 1)] ?? 'application/octet-stream'
   const out: Record<string, string> = { ...headers, 'content-type': type }
   if (name === 'astryx.html' && out['content-security-policy']) {
+    // The thread shows the person's own screenshots from this origin only; model output cannot reach another (ADR-141, item 7).
+    out['content-security-policy'] = out['content-security-policy'].replace("img-src 'none'", "img-src 'self'")
     out['content-security-policy'] += `; style-src 'self' ${ASTRYX_STYLE_HASHES.map((h) => `'${h}'`).join(' ')}`
   }
   return new Response(file, { headers: out })

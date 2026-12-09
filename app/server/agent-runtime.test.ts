@@ -1,5 +1,7 @@
 // Regression: a user message appended while a turn is still awaiting chat must survive into the next turn's context.
-import { mkdirSync, realpathSync, statSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, realpathSync, statSync, symlinkSync } from 'node:fs'
+import { createGoal } from '../../packages/core/src/goal'
+import { loadThreads } from './threads'
 import { createAgentRuntime } from './agent-runtime'
 import { listSkills, loadSkills } from './skills'
 import { afterAll, describe, expect, test } from 'bun:test'
@@ -735,6 +737,41 @@ describe('pasted images (ADR-141)', () => {
     const row = agent.messages.find((m) => m.role === 'user')!
     expect(row.content).toBe('what is wrong here?')
     expect(row).not.toHaveProperty('images')
+    rmSync(root, { recursive: true, force: true })
+    rmSync(data, { recursive: true, force: true })
+  })
+  test('are saved owner-only beside the thread, shown again after a restart, forked, capped and deleted with the task', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'agent-rt-pic-root-'))
+    const data = mkdtempSync(join(tmpdir(), 'agent-rt-pic-data-'))
+    const o = { chat: async () => says('ok'), root, dataDir: data, keepThreads: true, approvals: { open: () => 'appr', status: () => 'pending' as const }, pollMs: 1 }
+    const agent = new TaskAgent(o, 'task-pic', 'ask', createGoal({ text: 'look', budget: { unit: 'steps', ceiling: 5 } }))
+    const b64 = Buffer.from('PNGDATA').toString('base64')
+    agent.append({ role: 'user', content: 'see\n\nAttached image: a.png', images: [{ name: 'a.png', mediaType: 'image/png', base64: b64 }] })
+    const pic = agent.messages[0]!.pics![0]!
+    expect(pic).toMatchObject({ name: 'a.png', mediaType: 'image/png' })
+    const file = join(data, 'images', 'task-pic', pic.id)
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expect(Buffer.from(agent.image(pic.id)!.bytes).toString()).toBe('PNGDATA')
+    expect(agent.image('0'.repeat(32))).toBeNull()
+    expect(agent.image('../../key')).toBeNull()
+    // Bytes are in no thread file, only the id.
+    const saved = readFileSync(join(data, 'threads', 'task-pic.json'), 'utf8')
+    expect(saved).not.toContain(b64)
+    expect(saved).toContain(pic.id)
+    // A restart brings the id back, and the picture with it.
+    const back = new TaskAgent(o, 'task-pic', 'ask', undefined, loadThreads(data, realpathSync(root))[0]!)
+    expect(back.image(pic.id)).not.toBeNull()
+    // A fork carries its own copy.
+    const fork = agent.forkInto('task-fork', 0, createGoal({ text: 'look', budget: { unit: 'steps', ceiling: 5 } }))
+    expect(fork.image(pic.id)).not.toBeNull()
+    // Per task cap: the oldest of the task goes first, the new ones stay.
+    const big = Buffer.alloc(3 * 1024 * 1024, 1).toString('base64')
+    for (let n = 0; n < 8; n++) agent.append({ role: 'user', content: `more ${n}`, images: [{ name: 'b.png', mediaType: 'image/png', base64: big }] })
+    expect(readdirSync(join(data, 'images', 'task-pic')).length).toBeLessThan(10)
+    expect(agent.image(agent.messages.at(-1)!.pics![0]!.id)).not.toBeNull()
+    agent.remove()
+    expect(existsSync(join(data, 'images', 'task-pic'))).toBe(false)
+    expect(existsSync(join(data, 'images', 'task-fork'))).toBe(true)
     rmSync(root, { recursive: true, force: true })
     rmSync(data, { recursive: true, force: true })
   })

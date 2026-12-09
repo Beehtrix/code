@@ -38,8 +38,12 @@ them.
 
 - Screenshots work on vision models, which is where the owner's provider sits. On flisk-inference, whose request body
   is capped at 64 KB, an image makes the request fail: the default provider is not a vision path.
-- Image bytes are never written to the thread file, so a restored thread shows the words and the image name, and a
-  follow-up in the restored task no longer carries the pixels.
+- Image bytes are never written to the thread file or the journal. Each sent image is saved under
+  `<data>/images/<task>/<id>` (0600, id of 32 hex characters), at most 50 MB per task and 500 MB in all, oldest
+  first; the thread row keeps `{ id, name, mediaType }`. `GET /api/tasks/:id/images/:imageId` (session cookie, saved
+  type, `nosniff`) shows it again after a restart or a fork, which copies its pictures. Deleting the task deletes
+  them. Only the chat page allows `img-src 'self'`; every other page keeps `'none'`. A picture dropped by a cap
+  leaves its row without a thumbnail. A follow-up on Claude Code resumes its own session, which holds the pixels.
 - The body limit applies before any turn runs; a 4 MB image becomes about 5.3 MB of base64 inside one JSON request,
   which a direct provider request accepts.
 - Same-user secrets are not involved: an image is what the person picked, and redaction does not apply to pixels.

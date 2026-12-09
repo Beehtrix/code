@@ -536,7 +536,10 @@ function Thread({ agent, onOpen, onPaste }) {
     if (row.role === 'user') {
       return (
         <ChatMessage key={row.key} sender="user" className="fl-asked" data-call={row.key} metadata={actions(row, row.text, { running })}>
-          <ChatMessageBubble className="fl-user-bubble">{row.text}</ChatMessageBubble>
+          <ChatMessageBubble className="fl-user-bubble">
+            {row.text}
+            {row.pics?.map((p) => <img key={p.id} className="fl-pic" alt={p.name} src={`/api/tasks/${agent.activeId}/images/${p.id}`} onError={(e) => { e.currentTarget.hidden = true }} />)}
+          </ChatMessageBubble>
         </ChatMessage>
       )
     }
