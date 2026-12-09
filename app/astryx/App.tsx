@@ -115,7 +115,7 @@ import { UsagePage, fmtTokens } from './Usage'
 import { draftFor, RepeatHint, ScheduleDialog, ScheduledPage, useRepeat, useRoutines } from './Scheduled'
 import { createKeyScreen } from '../web/key-screen.js'
 import { call } from '../web/api.js'
-import { escAction } from '../web/keyboard-wire.js'
+import { escAction, overlayOpen, wireZoom } from '../web/keyboard-wire.js'
 import { mergeDraft } from '../web/task-start.js'
 import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, toolCalls, turns, pickRows, readOpen, writeOpen } from '../web/model.js'
 import { Collapsible } from '@astryxdesign/core/Collapsible'
@@ -1345,10 +1345,11 @@ export function App() {
     agent.select(null)
     requestAnimationFrame(() => document.querySelector('.fl-chat [contenteditable="true"], .fl-chat textarea')?.focus())
   }
+  useEffect(() => wireZoom(document), [])
   useEffect(() => {
     const onKey = (e) => {
       // Esc stops the running turn, but not while typing; a run that changed files asks first.
-      const act = escAction(e, { canStop: !agent.lost && agent.active?.canStop, changed: agent.changes && !agent.changes.empty, menuOpen: !!document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') })
+      const act = escAction(e, { canStop: !agent.lost && agent.active?.canStop, changed: agent.changes && !agent.changes.empty, menuOpen: overlayOpen(document) })
       if (act) {
         e.preventDefault()
         if (act === 'stop') agent.stop()
