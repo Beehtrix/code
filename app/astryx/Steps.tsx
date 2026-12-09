@@ -13,7 +13,7 @@ import { StatusDot } from '@astryxdesign/core/StatusDot'
 import { Text } from '@astryxdesign/core/Text'
 import { Timer } from '@astryxdesign/core/Timer'
 import { CheckCircleIcon, CheckIcon, ChevronRightIcon, MinusIcon, XMarkIcon } from '@heroicons/react/24/outline'
-import { planNow, agentState, chainRows, duration, foldRuns, pasteable, plural, stepGroups, stepSummary, toolCalls } from '../web/model.js'
+import { planNow, agentState, chainRows, duration, foldRuns, commandFailure, pasteable, plural, stepGroups, stepSummary, toolCalls } from '../web/model.js'
 
 const SHORT = 8
 const link = (label, onClick, key) => <Button key={key} label={label} variant="ghost" size="sm" onClick={onClick} />
@@ -54,8 +54,41 @@ const RunningLine = ({ call }) => (
 )
 
 // One terminal block for the thread and the Terminal panel: folder and state above "$ command" and what it printed.
-export function Terminal({ command, output, state, folder, children }) {
+const S20Part = ({ label, text }) => {
   const [all, setAll] = useState(false)
+  const lines = text.split('\n')
+  return (
+    <VStack gap={1} hAlign="stretch">
+      <Text type="supporting" color="secondary">{label}</Text>
+      <CodeBlock className="fl-term" code={all ? text : lines.slice(0, SHORT).join('\n')} hasCopyButton isWrapped maxHeight={all ? 352 : 160} size="sm" width="100%" />
+      {lines.length > SHORT && link(all ? 'Show less' : `Show all ${lines.length} lines`, () => setAll(!all))}
+    </VStack>
+  )
+}
+
+// A command that failed: what it was for, why it stopped, what it printed apart, the command itself folded away.
+const S20FailedBlock = ({ command, about, failure, children }) => {
+  const [shown, setShown] = useState(false)
+  return (
+    <VStack gap={1} hAlign="stretch" className="fl-termblock s20-failed-block">
+      <Text type="supporting"><b>{about ?? 'A command'}</b> did not finish.</Text>
+      <Text type="supporting" color="error">Exit code {failure.code}: {failure.cause}.</Text>
+      {failure.stdout && <S20Part label="Output" text={failure.stdout} />}
+      {failure.stderr && <S20Part label="Errors" text={failure.stderr} />}
+      {!failure.stdout && !failure.stderr && <Text type="supporting" color="secondary">It printed nothing.</Text>}
+      {shown && <CodeBlock className="fl-term" code={`$ ${command}`} hasCopyButton isWrapped maxHeight={160} size="sm" width="100%" />}
+      <HStack gap={1} className="fl-term-actions">
+        {link(shown ? 'Hide command' : 'Show command', () => setShown(!shown))}
+        {children}
+      </HStack>
+    </VStack>
+  )
+}
+
+export function Terminal({ command, output, state, folder, about, children }) {
+  const [all, setAll] = useState(false)
+  const failure = state === 'Failed' ? commandFailure(output) : null
+  if (failure) return <S20FailedBlock command={command} about={about} failure={failure}>{children}</S20FailedBlock>
   const lines = output ? output.split('\n') : []
   const exit = /(?:^|\n)(exit \d+|timed out)$/.exec(output ?? '')?.[1]
   const body = lines.length ? (all ? lines : lines.slice(-SHORT)).join('\n') : state === 'Running' ? 'No result yet. Output appears when it ends.' : 'No output.'
@@ -93,7 +126,7 @@ function Box({ call, live, folder, onOpen, onPaste, diffOf }) {
   const [diff, setDiff] = useState(false)
   if (call.name === 'Ran') {
     return (
-      <Terminal command={call.target} output={call.data} folder={folder} state={call.running ? (live ? 'Running' : 'No result') : call.status === 'error' ? 'Failed' : 'Done'}>
+      <Terminal command={call.target} about={call.about} output={call.data} folder={folder} state={call.running ? (live ? 'Running' : 'No result') : call.status === 'error' ? 'Failed' : 'Done'}>
         {link('Copy command', () => navigator.clipboard.writeText(call.target))}
         {link('Open in Terminal', () => onOpen('terminal', call.key))}
         {onPaste && pasteable(call.target) && link('Paste into terminal', () => onPaste(call.target))}

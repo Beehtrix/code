@@ -208,6 +208,28 @@ export function toolCalls(items = [], fallback = 'Other') {
   })
 }
 
+// What a failed command printed: its exit code with a plain cause, and stdout and stderr apart.
+// Reads "Exit code N" above, "exit N" or "timed out" below, and [stdout] / [stderr] marker lines.
+const EXIT_CAUSE = { 1: 'the command reported an error', 2: 'the command was used wrongly', 124: 'it timed out', 126: 'the command could not be run', 127: 'the command was not found', 130: 'it was interrupted', 137: 'it was killed, often for lack of memory', 139: 'it crashed', 143: 'it was stopped' }
+export function commandFailure(output = '') {
+  const lines = String(output).split('\n')
+  let code
+  const head = /^Exit code (\d+)$/.exec(lines[0] ?? '')
+  if (head) (code = Number(head[1]), lines.shift())
+  const tail = /^(?:exit (\d+)|timed out)$/.exec(lines.at(-1) ?? '')
+  if (tail) (code = tail[1] === undefined ? 124 : Number(tail[1]), lines.pop())
+  if (code === undefined) return null
+  const out = { stdout: [], stderr: [] }
+  let into = 'stdout'
+  for (const l of lines) {
+    const mark = /^\[(stdout|stderr)\]$/.exec(l)
+    if (mark) into = mark[1]
+    else out[into].push(l)
+  }
+  const text = (a) => a.join('\n').replace(/^\n+|\s+$/g, '')
+  return { code, cause: EXIT_CAUSE[code] ?? `the command exited with code ${code}`, stdout: text(out.stdout), stderr: text(out.stderr) }
+}
+
 // One plain line and nothing that could press a key: no Enter, escape, tab, line separator or text-direction mark.
 export function pasteable(text) {
   return typeof text === 'string' && text.trim() !== '' && text.length <= 2000 && !/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069\ufeff]/.test(text)
