@@ -89,7 +89,15 @@ export function loadSettings(path: string, fallback: Settings): Settings {
   try {
     const v = JSON.parse(readFileSync(path, 'utf8')) as { active?: unknown; providers?: Record<string, { baseUrl?: unknown; model?: unknown }> }
     const checked = validateSettings(v, fallback)
-    return checked.ok ? checked.value : fallback
+    if (checked.ok) return checked.value
+    // One bad entry (a model a newer version no longer lists, a hand edit) must not reset every provider.
+    let kept = fallback
+    for (const [id, fields] of Object.entries(v.providers ?? {})) {
+      const one = validateSettings({ providers: { [id]: fields } }, kept)
+      if (one.ok) kept = one.value
+    }
+    const active = validateSettings({ active: v.active }, kept)
+    return active.ok ? active.value : kept
   } catch {
     return fallback
   }

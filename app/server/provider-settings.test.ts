@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, statSync } from 'node:fs'
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CLAUDE_MODELS, defaultSettings, listModels, loadSettings, PRESETS, saveSettings, validateProvider, validateSettings } from './provider-settings'
@@ -56,6 +56,16 @@ describe('settings file', () => {
     expect(loadSettings(path, base)).toEqual(next)
     expect(statSync(path).mode & 0o077).toBe(0)
     expect(readFileSync(path, 'utf8')).not.toMatch(/key|token|secret/i)
+  })
+  test('one invalid provider entry is dropped; the other saved choices are kept', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ps-'))
+    const path = join(dir, 'provider.json')
+    const saved = { active: 'opencode-go', providers: { 'opencode-go': { baseUrl: 'https://opencode.ai/zen/go', model: 'big-model' }, 'claude-local': { baseUrl: '', model: 'a-model-no-longer-listed' } } }
+    writeFileSync(path, JSON.stringify(saved))
+    const got = loadSettings(path, base)
+    expect(got.active).toBe('opencode-go')
+    expect(got.providers['opencode-go'].model).toBe('big-model')
+    expect(got.providers['claude-local']).toEqual(base.providers['claude-local'])
   })
 })
 

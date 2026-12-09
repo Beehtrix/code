@@ -351,6 +351,17 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     return { ...summaryOut, files }
   }
 
+  // An undo answer for the page: project paths made relative, also inside the reasons, which name the file.
+  function undoShown(result: UndoResult): UndoResult {
+    const root = deps.projectRoot
+    const summary = relative(result.summary)
+    if (!root || result.status === 'undone') return { ...result, summary }
+    const prefixes = [...new Set([root, realpathOrSelf(root)])].map((r) => (r.endsWith('/') ? r : `${r}/`))
+    const text = (t: string) => prefixes.reduce((out, pre) => out.split(pre).join(''), t)
+    const skipped = result.skipped?.map((k) => ({ path: text(k.path), reason: text(k.reason) }))
+    return result.status === 'partial' ? { ...result, summary, skipped: skipped ?? [] } : { ...result, summary, reason: text(result.reason), ...(skipped ? { skipped } : {}) }
+  }
+
   async function undoRoute(req: Request, searchParams: URLSearchParams): Promise<Response> {
     if (req.method === 'GET') {
       const task = searchParams.get('task') ?? ''
@@ -365,13 +376,13 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
       const task = lookup(body.task)
       if (!task) return json({ error: 'unknown task' }, 404)
       if (task.session.busy?.()) {
-        return json({ status: 'refused', reason: 'This task is still working. Press Stop first.', summary: deps.undo.listChanges(deps.journalDir, body.task) }, 409)
+        return json({ status: 'refused', reason: 'This task is still working. Press Stop first.', summary: relative(deps.undo.listChanges(deps.journalDir, body.task)) }, 409)
       }
       const result = deps.undo.undoTask(deps.journalDir, body.task)
       const skipped = result.status === 'undone' ? [] : (result.skipped ?? [])
       const left = new Set(skipped.map((k) => k.path))
       if (result.status !== 'refused') task.session.undone?.(result.summary.files.filter((f) => !left.has(f.path)).map((f) => relative({ ...result.summary, files: [f] }).files[0].path))
-      return json(result, result.status === 'refused' ? 409 : 200)
+      return json(undoShown(result), result.status === 'refused' ? 409 : 200)
     }
     return notAllowed()
   }
