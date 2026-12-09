@@ -70,6 +70,15 @@ describe('approval page', () => {
     expect(text(list.children[0])).toContain('ls')
   })
 
+  test('one Deny with a hidden optional note, a countdown, and Cmd+Enter (never Enter) to approve', () => {
+    const c = list.children[0]
+    const buttons = all(c, 'button').map((b) => b.textContent)
+    expect(buttons).toEqual(['Approve', 'Deny'])
+    expect(all(c, 'textarea')[0]).toMatchObject({ hidden: true, placeholder: 'Optional: tell it what to do instead' })
+    expect(text(c)).toContain('Enter alone does nothing')
+    expect((c as any).tabIndex).toBe(0)
+  })
+
   test('no argument box is height-limited, so the buttons come after everything', () => {
     expect(readFileSync(new URL('./approvals.css', import.meta.url), 'utf8')).not.toMatch(/max-height|overflow:\s*(auto|hidden|scroll)/)
   })
