@@ -129,6 +129,7 @@ describe('/api/tasks', () => {
     const ids = async (q: string) => ((await (await call(`/api/tasks?q=${encodeURIComponent(q)}`)).json()) as { matches: string[] }).matches
     expect(await ids('PARSER')).toEqual(['task-1'])
     expect(await ids('second')).toEqual(['task-2'])
+    expect(await ids('needle')).toEqual(['task-2'])
     expect(await ids('nothing like it')).toEqual([])
   })
 

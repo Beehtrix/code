@@ -190,14 +190,14 @@ function Rail({ agent, onNewTask, onOpenKey, onSkills, onScheduled, onUsage, usa
   const [archived, setArchived] = useState(false)
   // The search box: after a pause the server is asked which tasks hold the words in their name or messages.
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState(null)
+  const [found, setFound] = useState<{ q: string; ids: string[] } | null>(null)
   useEffect(() => {
     const q = query.trim()
     if (!q || agent.demo) { setFound(null); return }
-    const timer = setTimeout(() => searchTasks(fetch, q).then(setFound, () => setFound(null)), 250)
+    const timer = setTimeout(() => searchTasks(fetch, q).then((ids) => setFound({ q, ids }), () => setFound(null)), 250)
     return () => clearTimeout(timer)
   }, [query, agent.demo])
-  const groups = groupByProject(agent.tasks.filter((t) => t.archived === archived && (!query.trim() || (found ? found.includes(t.id) : t.title.toLowerCase().includes(query.trim().toLowerCase())))).map((t) => ({ ...t, project: agent.rawTasks.find((r) => String(r.id) === t.id)?.project })), agent.status.project)
+  const groups = groupByProject(agent.tasks.filter((t) => t.archived === archived && (!query.trim() || (found && found.q === query.trim() ? found.ids.includes(t.id) : t.title.toLowerCase().includes(query.trim().toLowerCase())))).map((t) => ({ ...t, project: agent.rawTasks.find((r) => String(r.id) === t.id)?.project })), agent.status.project)
   // Rows picked with Shift or Cmd. The menu on one of them acts on all of them.
   const [picked, setPicked] = useState([])
   const anchor = useRef(null)
