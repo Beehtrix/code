@@ -308,6 +308,10 @@ button.fl-mode-btn.fl-mode-autopilot * { color: #fbbf24 !important; }
 .fl-when { margin-inline-start: 6px; font-size: 12px; color: var(--color-text-secondary); white-space: nowrap; }
 .fl-asked .fl-actions:not(.is-held) { opacity: 0; }
 .fl-asked:hover .fl-actions, .fl-asked:focus-within .fl-actions { opacity: 1 !important; }
+/* Under a reply: shown on hover or keyboard focus, always where there is no hover (touch). */
+.s20-message-has-row .fl-actions:not(.is-held) { opacity: 0; transition: opacity 0.12s; }
+.s20-message-has-row:hover .fl-actions, .s20-message-has-row:focus-within .fl-actions { opacity: 1 !important; }
+@media (hover: none) { .s20-message-has-row .fl-actions { opacity: 1 !important; } }
 .fl-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--color-text-secondary); }
 .fl-line b { color: var(--color-text-primary); font-weight: 600; flex: none; }
 .fl-summary .fl-line-text { white-space: normal; overflow-wrap: anywhere; }

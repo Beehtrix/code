@@ -123,7 +123,7 @@ import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, 
 import { Collapsible } from '@astryxdesign/core/Collapsible'
 import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took, usePlanLinks } from './Steps'
 import { useOfferParallel, Working } from './Live'
-import { Actions, BranchGlyph, Pinned, PrGlyph, useReadAloud } from './Actions'
+import { Actions, BranchGlyph, Pinned, PrGlyph, s20MessageNote, useReadAloud } from './Actions'
 import { pullRequestLinks } from '../web/tasks-list.js'
 import { ChangesView, DiffView } from './Changes'
 import { Pane, PanelBar, TAB_META, usePanelTabs } from './PanelBar'
@@ -532,7 +532,7 @@ function Thread({ agent, onOpen, onPaste }) {
       )
     }
     return (
-      <ChatMessage key={row.key} sender="assistant" data-call={row.key} metadata={foot ?? (row.pinned ? actions(row, row.text) : undefined)}>
+      <ChatMessage key={row.key} sender="assistant" className={foot ? 's20-message-has-row' : undefined} data-call={row.key} metadata={foot ?? (row.pinned ? actions(row, row.text) : undefined)}>
         <ChatMessageBubble variant="ghost" width="100%" className="fl-assistant-text">
           <Markdown density="compact">{row.text}</Markdown>
           {onPaste && shellLines(row.text).map((line, i) => (
@@ -549,8 +549,10 @@ function Thread({ agent, onOpen, onPaste }) {
       {all.map((turn, i) => {
         const isLast = i === all.length - 1
         // The actions go under the last reply of a turn that has ended, and cover the whole reply.
-        const reply = isLast && busy ? undefined : turn.answer.at(-1)
-        const text = turn.answer.map((row) => row.text).join('\n\n')
+        // An "Interrupted: ..." line is a note about the turn, not a reply: the row goes under the reply before it.
+        const said = turn.answer.filter((row) => !s20MessageNote(row))
+        const reply = isLast && busy && said.length === turn.answer.length ? undefined : said.at(-1)
+        const text = said.map((row) => row.text).join('\n\n')
         return (
           <Fragment key={turn.key}>
             {turn.ask && show(turn.ask, { running: isLast && busy })}
