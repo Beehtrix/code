@@ -133,7 +133,7 @@ export const Calls = ({ calls, ...on }) =>
 // belongs to when that is known. A command's raw line sits under it in mono, wrapped and never cut; it opens to its
 // output. `busy` says this turn works now, so a call with no result yet is running and not lost.
 const stateOf = (call, busy) => (call.running ? (busy ? 'running' : 'no-result') : call.status === 'error' ? 'failed' : 'done')
-const wordsOf = (call) => (call.name === 'Ran' ? call.about ?? 'Ran a command' : `${call.name === 'Not done' ? 'Not run' : call.name} ${call.target}`)
+const wordsOf = (call) => (call.name === 'Ran' ? call.about ?? 'Ran a command' : call.name === 'Not done' && call.about ? `Not run: ${call.about}` : `${call.name === 'Not done' ? 'Not run' : call.name} ${call.target}`)
 function Action({ call, busy, step, ...on }) {
   const state = stateOf(call, busy)
   const failedRun = call.status === 'error' && call.name === 'Ran'
@@ -153,7 +153,7 @@ function Action({ call, busy, step, ...on }) {
               {step >= 0 && <span className="fl-elapsed fl-plantag">Step {step + 1}</span>}
               <Took state={state} startedAt={call.startedAt} ms={call.ms} />
             </span>
-            {call.name === 'Ran' && <code className="fl-cmd" title={call.target}>{call.target}</code>}
+            {(call.name === 'Ran' || (call.name === 'Not done' && call.about)) && <code className="fl-cmd" title={call.target}>{call.target}</code>}
           </span>
         </span>
       }>
