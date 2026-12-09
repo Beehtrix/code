@@ -34,6 +34,7 @@ export const FILES: ReadonlyMap<string, string> = new Map([
   ['/mode-control.js', 'mode-control.js'],
   ['/mode-state.js', 'mode-state.js'],
   ['/prettify.js', 'prettify.js'],
+  ['/routines.js', 'routines.js'],
   ['/shortcuts.js', 'shortcuts.js'],
   ['/step-groups.js', 'step-groups.js'],
   ['/tasks-list.js', 'tasks-list.js'],

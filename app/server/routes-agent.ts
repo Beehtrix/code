@@ -12,6 +12,7 @@ import type { Message, PendingApproval } from '../../packages/core/src/session'
 import { explainInference, type ImagePart } from '../../packages/core/src/provider'
 import { payloadHash } from './approval'
 import type { PullRequest } from './pull-requests'
+import { stripAttachments } from '../web/routines.js'
 
 function realpathOrSelf(p: string): string {
   try {
@@ -447,7 +448,7 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
           const list = [...tasks.values()]
           const q = (searchParams.get('q') ?? '').trim().toLowerCase()
           // A search: the ids of the tasks whose name, goal or any message holds the words (case ignored).
-          const hit = (t: TaskRecord) => [t.session.meta?.().title ?? '', t.goal.text, ...t.session.messages.map((m) => m.content)].some((x) => x.toLowerCase().includes(q))
+          const hit = (t: TaskRecord) => [t.session.meta?.().title ?? '', t.goal.text, ...t.session.messages.map((m) => m.content)].some((x) => stripAttachments(x).toLowerCase().includes(q))
           return json({ tasks: list.map(sum), ...(q ? { matches: list.filter(hit).map((t) => t.id) } : {}) })
         }
         if (req.method === 'POST') return await createTask(req)

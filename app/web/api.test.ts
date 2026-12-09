@@ -23,6 +23,7 @@ describe('state and shape adapters', () => {
     const goal = { text: 'x', state: 'running' }
     expect(toTask({ id: 't', mode: 'ask', working: false, goal })).toMatchObject({ mode: 'ask', state: 'idle' })
     expect(toTask({ id: 't', mode: 'autopilot', working: true, goal })).toMatchObject({ mode: 'autopilot', state: 'running' })
+    expect(toTask({ id: 't', goal: { text: 'Fix it\n\nAttached image: a.png', state: 'idle' } }).title).toBe('Fix it')
     expect(toTask({ id: 't', goal, pullRequests: [{ url: 'https://github.com/o/r/pull/1', state: 'open' }] }).pullRequests).toHaveLength(1)
     expect(toTask({ id: 't', goal, pullRequests: [] })).not.toHaveProperty('pullRequests')
     expect(toTask({ id: 't', goal })).not.toHaveProperty('mode')

@@ -35,6 +35,8 @@ describe('sidebarTasks', () => {
   test('falls back to Untitled and tolerates no input', () => {
     expect(sidebarTasks([{ id: 'x' }])[0].title).toBe('Untitled task')
     expect(sidebarTasks()).toEqual([])
+    expect(sidebarTasks([{ id: 'x', title: 'Fix the login bug\n\nAttached image: shot.png' }])[0].title).toBe('Fix the login bug')
+    expect(sidebarTasks([{ id: 'x', goal: { text: 'Attached image: shot.png' } }])[0].title).toBe('Untitled task')
   })
 
   test('truncates very long titles', () => {

@@ -1,3 +1,4 @@
+import { stripAttachments } from './routines.js'
 // Pure UI view-model (backlog 7, part 1). Maps task, message, approval, change-summary and goal data
 // (shapes from packages/core/src/session.ts, undo.ts and goal.ts) into render-ready plain objects.
 // No DOM access and no HTML strings: every field is text or data for the renderer to place.
@@ -57,7 +58,7 @@ export function sidebarTasks(tasks = [], activeId = null, now = Date.now()) {
       const updatedAt = Number(t.updatedAt) || 0
       return {
         id: String(t.id),
-        title: truncate(t.title || t.goal?.text || 'Untitled task', 60),
+        title: truncate(stripAttachments(t.title || t.goal?.text) || 'Untitled task', 60),
         state,
         stateLabel: TASK_LABEL[state],
         active: t.id === activeId,

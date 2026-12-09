@@ -132,6 +132,9 @@ describe('/api/tasks', () => {
     expect(await ids('second')).toEqual(['task-2'])
     expect(await ids('needle')).toEqual(['task-2'])
     expect(await ids('nothing like it')).toEqual([])
+    await call('/api/tasks', 'POST', { goal: { ...goalBody, text: 'Third\n\nAttached image: shot.png' } })
+    expect(await ids('attached image')).toEqual([])
+    expect(await ids('third')).toEqual(['task-3'])
   })
 
   test('a session that fails to open returns a generic 500, not the internal message', async () => {

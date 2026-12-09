@@ -1,3 +1,4 @@
+import { stripAttachments } from './routines.js'
 // Fetch wrappers for the agent routes (app/server/routes-agent.ts) and adapters that turn the
 // server's response shapes into the inputs model.js expects. No DOM access, no inner HTML.
 // The fetch implementation is injected so tests can run without a network.
@@ -28,7 +29,7 @@ export function toTask(summary) {
   const project = typeof summary?.project === 'string' ? summary.project : summary?.project?.name
   return {
     id: String(summary?.id ?? ''),
-    title: summary?.title || goal?.text || '',
+    title: stripAttachments(summary?.title || goal?.text),
     // A finished turn leaves the goal 'running'. The server says whether anything is still working on it.
     state: summary?.working === false && goal?.state === 'running' ? 'idle' : taskState(goal?.state),
     ...(summary?.mode === 'ask' || summary?.mode === 'autopilot' ? { mode: summary.mode } : {}),

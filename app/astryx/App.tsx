@@ -114,7 +114,9 @@ import { SkillMenu } from './SkillPicker'
 import { UsagePage, fmtTokens } from './Usage'
 import { draftFor, RepeatHint, ScheduleDialog, ScheduledPage, useRepeat, useRoutines } from './Scheduled'
 import { createKeyScreen } from '../web/key-screen.js'
-import { call } from '../web/api.js'
+import { call, enhancePrompt } from '../web/api.js'
+import { createPrettify } from '../web/prettify.js'
+import { describeError } from '../web/dom.js'
 import { escAction, overlayOpen, wireZoom } from '../web/keyboard-wire.js'
 import { mergeDraft } from '../web/task-start.js'
 import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, toolCalls, turns, pickRows, readOpen, writeOpen } from '../web/model.js'
@@ -620,10 +622,73 @@ function Queue({ agent }) {
   )
 }
 
+// Prettify prompt: the legacy composer's one-step rewrite (web/prettify.js) on the controlled composer text.
+// `status` is shown under the composer and read out (role=status). Ctrl+P runs it from the box; Cmd/Ctrl+Z restores
+// the original while the box still holds the rewrite.
+const COMPOSER_BOX = '.fl-chat [contenteditable="true"], .fl-chat textarea'
+function usePrettify({ value, setValue, disabled }) {
+  const latest = useRef(value)
+  latest.current = value
+  const improved = useRef('')
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [canUndo, setCanUndo] = useState(false)
+  const focusBox = () => requestAnimationFrame(() => {
+    const el = document.querySelector(COMPOSER_BOX)
+    if (!el) return
+    el.focus()
+    if (el.isContentEditable) {
+      const r = document.createRange()
+      r.selectNodeContents(el)
+      r.collapse(false)
+      const sel = window.getSelection()
+      sel?.removeAllRanges()
+      sel?.addRange(r)
+    } else if (typeof el.setSelectionRange === 'function') el.setSelectionRange(el.value.length, el.value.length)
+  })
+  const pretty = useRef(null)
+  if (!pretty.current) {
+    pretty.current = createPrettify({
+      box: {
+        get value() { return latest.current },
+        set value(v) { improved.current = v; latest.current = v; setValue(v) },
+        focus: focusBox,
+      },
+      enhance: (text) => enhancePrompt(keyFetch, text),
+      onStatus: (msg) => setStatus(msg),
+      onBusy: (on) => { setBusy(on); if (!on) focusBox() },
+      onUndoChange: setCanUndo,
+    })
+  }
+  const run = () => { if (!disabled) pretty.current.run().then(() => focusBox()) }
+  const undo = () => pretty.current.undo()
+  const forget = () => pretty.current.forget()
+  const keys = useRef({ run, undo })
+  keys.current = { run, undo }
+  useEffect(() => {
+    const onKey = (e) => {
+      const el = document.querySelector(COMPOSER_BOX)
+      if (!el || !(e.target === el || el.contains(e.target))) return
+      const k = e.key.toLowerCase()
+      if (e.ctrlKey && !e.metaKey && !e.altKey && k === 'p') {
+        e.preventDefault()
+        keys.current.run()
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && k === 'z' && pretty.current.canUndo() && latest.current === improved.current) {
+        e.preventDefault()
+        keys.current.undo()
+      }
+    }
+    document.addEventListener('keydown', onKey, true)
+    return () => document.removeEventListener('keydown', onKey, true)
+  }, [])
+  return { status, busy, canUndo, run, undo, forget }
+}
+
 function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkillsOpen }) {
   const toast = useToast()
   const effort = EFFORTS.find((m) => m.value === agent.effort) ?? EFFORTS[1]
   const soon = (what) => toast({ body: `${what} is not available yet`, uniqueID: what })
+  const prettify = usePrettify({ value, setValue, disabled: agent.demo || agent.lost })
   const [files, setFiles] = useState([])
   const [openModel, setOpenModel] = useState(0)
   const picker = useRef(null)
@@ -675,6 +740,7 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
   }, [agent.retry, agent.activeId])
   return (
     <SkillMenu value={value} forced={skillsOpen} setForced={setSkillsOpen} onCommand={(name) => name === 'model' && switchModel('')}>
+    <div className="fl-prettify-status" role="status" aria-live="polite" aria-atomic="true">{prettify.status}</div>
     <ChatComposer
       input={<ChatComposerInput onFiles={attach} />}
       drawer={files.length || agent.queue ? (
@@ -701,6 +767,7 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
           return toast({ body: `Message and files are over ${MESSAGE_LIMIT} characters. Remove a file or shorten the text.`, uniqueID: 'attach' })
         }
         setFiles([])
+        prettify.forget()
         const ok = await agent.send(message, imagesOf(files), { words: text, names: files.map((f) => f.name) })
         // The composer empties itself on submit, so nothing to clear on success. A failed follow-up comes back through
         // agent.retry; a failed create (no task yet, so no retry slot) puts the text back here.
@@ -726,6 +793,8 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
           <PlusMenu onAttach={() => picker.current.click()} />
           <Button label="Skills" variant="ghost" size="sm" isIconOnly className="fl-plus-btn" icon={<Icon icon={BoltIcon} size="sm" />} onClick={() => setSkillsOpen(!skillsOpen)} />
           <ModePicker value={agent.mode} onChange={agent.setMode} />
+          <Tooltip content="Prettify prompt"><Button label="Prettify prompt" variant="ghost" size="sm" isIconOnly className="fl-plus-btn" aria-keyshortcuts="Control+P" aria-busy={prettify.busy} isDisabled={prettify.busy || agent.demo || agent.lost} icon={prettify.busy ? <Spinner size="sm" label="Improving" isLabelHidden /> : <Icon icon={SparklesIcon} size="sm" />} onClick={prettify.run} /></Tooltip>
+          {prettify.canUndo && <Button label="Undo prettify" variant="ghost" size="sm" onClick={prettify.undo} />}
           {agent.confirming && openApprovals && <Button label="Open approvals" variant="ghost" size="sm" onClick={openApprovals} />}
         </>
       }
