@@ -232,6 +232,7 @@ export class TaskAgent implements AgentSession {
   private pinnedTask = false
   private startedWith: Pin | undefined
   private deleted = false
+  private static all = new WeakMap<RuntimeOpts, Set<TaskAgent>>()
   // Exact commands the person allowed for this task. In memory only: a restart forgets them.
   private readonly grants = new Set<string>()
   // Content from outside the project reached this task. Sticky, and no command is allowed by itself after it.
@@ -250,6 +251,7 @@ export class TaskAgent implements AgentSession {
     this.goal = goal
     this.o = o
     this.id = id
+    TaskAgent.all.set(o, (TaskAgent.all.get(o) ?? new Set()).add(this))
     // tokenCeiling is 0: the goal budget is in steps. Real usage is counted per task in `spent`, not charged to a ceiling.
     this.session = new Session({ id, mode, tokenCeiling: 0, executor: async () => ({ output: '' }) })
     // The loop's gate is authoritative; the executor re-checks it and runs only what the loop allowed.
@@ -440,8 +442,10 @@ export class TaskAgent implements AgentSession {
   }
 
   // Takes this task's worktree away before the task is deleted. Null: nothing left, or the person agreed; else why not.
-  async release(force: boolean): Promise<{ dirty: number } | { error: string } | null> {
-    if (!this.wt || this.wt.shared) return null
+  async release(force: boolean): Promise<{ dirty: number; ignored?: string[] } | { error: string } | null> {
+    if (!this.wt) return null
+    // Forks share the folder: only the last task that uses it takes it away.
+    for (const a of TaskAgent.all.get(this.o) ?? []) if (a !== this && !a.deleted && a.wt?.path === this.wt.path) return null
     return removeWorktree(this.o.root, this.o.dataDir, this.wt, force)
   }
 

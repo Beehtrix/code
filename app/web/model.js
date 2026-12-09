@@ -170,7 +170,7 @@ export function transcriptRows(messages = []) {
   return rows
 }
 
-const LINE_VERB = /^(Not done|Ran|Wrote|Updated|Explored|Edited|Read|Skill|Allowed)\b:?\s*/
+const LINE_VERB = /^(Not done|Worktree|Ran|Wrote|Updated|Explored|Edited|Read|Skill|Allowed)\b:?\s*/
 
 // One tool line, taken apart for the renderer. `failed` is true however the line is then drawn, and a call that
 // never ran ("Not done: ...") keeps those words instead of a file chip.
@@ -705,4 +705,12 @@ export function writeOpen(task, open, store = globalThis.localStorage) {
     if (Object.keys(keep).length) store.setItem(OPEN_KEY + task, JSON.stringify(keep))
     else store.removeItem(OPEN_KEY + task)
   } catch {}
+}
+
+// On en-US: "Resets Sat, Dec 12, 1:00 PM". Other locales keep the browser's own order.
+export const resetsLong = (sec) => {
+  const t = new Date(sec * 1000)
+  const day = { weekday: 'short', month: 'short', day: 'numeric' }
+  const text = new Intl.DateTimeFormat().resolvedOptions().locale === 'en-US' ? `${t.toLocaleDateString([], day)}, ${t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : t.toLocaleString([], { ...day, hour: 'numeric', minute: '2-digit' })
+  return `Resets ${text.replace(/[\u202f\u00a0]/g, ' ')}`
 }

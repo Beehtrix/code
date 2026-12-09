@@ -30,7 +30,8 @@ export const isGitRepo = (repo: string): boolean => existsSync(join(repo, '.git'
 
 // <project>/.claude/worktrees only when the repository already has it; else the data folder, one folder per project.
 function homes(repo: string, dataDir: string): { own: string; data: string } {
-  return { own: join(realpathOfExisting(repo), '.claude', 'worktrees'), data: join(realpathOfExisting(dataDir), 'worktrees') }
+  const real = realpathOfExisting(repo)
+  return { own: join(real, '.claude', 'worktrees'), data: join(realpathOfExisting(dataDir), 'worktrees', createHash('sha256').update(real).digest('hex').slice(0, 12)) }
 }
 
 async function baseOf(repo: string): Promise<string> {
@@ -48,7 +49,7 @@ export async function createWorktree(repo: string, dataDir: string, title: strin
   const branch = `claude/${name}`
   if (!BRANCH.test(branch)) throw new Error('could not make a safe branch name')
   const h = homes(repo, dataDir)
-  const parent = existsSync(h.own) ? h.own : join(h.data, createHash('sha256').update(realpathSync(repo)).digest('hex').slice(0, 12))
+  const parent = existsSync(h.own) ? h.own : h.data
   mkdirSync(parent, { recursive: true, mode: 0o700 })
   const base = await baseOf(repo)
   const path = join(parent, name)
@@ -57,8 +58,9 @@ export async function createWorktree(repo: string, dataDir: string, title: strin
   return { path: realpathSync(path), branch, base }
 }
 
-/** The worktree as a saved thread names it, or null when it is not one this app could have made: a thread file can be
- *  edited, and its path becomes the folder every tool works in. A folder that is gone is still returned; see `view`. */
+/** The worktree as a saved thread names it, or null when it is not one this app could have made for THIS project (its
+ *  own .claude/worktrees or its hash folder, not another project's): a thread file can be edited, and its path becomes
+ *  the folder every tool works in. A folder that is gone is still returned; see `view`. */
 export function trusted(repo: string, dataDir: string, v: unknown): Worktree | null {
   const o = (typeof v === 'object' && v !== null ? v : {}) as Partial<Worktree>
   if (typeof o.path !== 'string' || typeof o.branch !== 'string' || typeof o.base !== 'string' || !isAbsolute(o.path)) return null
@@ -93,17 +95,23 @@ export function view(wt: Worktree) {
   return { path: wt.path, name: basename(wt.path), branch: head?.branch ?? wt.branch, ...(head?.detached ? { detached: true } : {}), base: wt.base, ...(missing ? { missing: true } : {}), ...(wt.shared ? { shared: true } : {}) }
 }
 
-/** Takes the worktree away: null when it is gone, else why not. A folder with uncommitted work is kept unless `force`.
- *  The branch stays in the repository, so the work is never lost with the folder. */
-export async function removeWorktree(repo: string, dataDir: string, wt: Worktree, force: boolean): Promise<null | { dirty: number } | { error: string }> {
+// Ignored folders that a build brings back; any other ignored file (.env, local notes, data) may be the only copy.
+const REBUILDABLE = new Set(['node_modules', 'dist', 'build', '.next', 'target', '__pycache__', '.cache'])
+const rebuildable = (entry: string) => entry.split('/').slice(0, entry.endsWith('/') ? undefined : -1).some((d) => REBUILDABLE.has(d))
+
+/** Takes the worktree away: null when it is gone, else why not. A folder with uncommitted work, or with ignored files
+ *  that are not plainly rebuildable (`ignored`: a few names), is kept unless `force`. The branch stays in the repository. */
+export async function removeWorktree(repo: string, dataDir: string, wt: Worktree, force: boolean): Promise<null | { dirty: number; ignored?: string[] } | { error: string }> {
   const t = trusted(repo, dataDir, wt)
   if (!t || t.path === realpathOfExisting(repo)) return { error: 'This is not a worktree Flisk Code made, so it is not removed.' }
   if (existsSync(t.path)) {
     if (!force) {
-      const s = await git(t.path, 'status', '--porcelain', '--untracked-files=all')
+      const s = await git(t.path, 'status', '--porcelain', '--ignored=matching', '--untracked-files=all')
       if (!s.ok) return { error: `Could not check the worktree for uncommitted changes: ${s.reason}` }
-      const n = s.stdout.split('\n').filter(Boolean).length
-      if (n) return { dirty: n }
+      const rows = s.stdout.split('\n').filter(Boolean)
+      const ignored = rows.filter((r) => r.startsWith('!! ')).map((r) => r.slice(3)).filter((p) => !rebuildable(p))
+      const n = rows.filter((r) => !r.startsWith('!! ')).length + ignored.length
+      if (n) return { dirty: n, ...(ignored.length ? { ignored: ignored.slice(0, 5) } : {}) }
     }
     const r = await git(repo, 'worktree', 'remove', ...(force ? ['--force'] : []), '--', t.path)
     if (!r.ok) return { error: r.reason }

@@ -1,6 +1,6 @@
 // Regression: a user message appended while a turn is still awaiting chat must survive into the next turn's context.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, realpathSync, statSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, statSync, symlinkSync } from 'node:fs'
 import { createWorktree, removeWorktree, slug, trusted } from './worktrees'
 import { createAgentRuntime } from './agent-runtime'
 import { listSkills, loadSkills } from './skills'
@@ -816,6 +816,53 @@ describe('task worktrees', () => {
     rmSync(lost.path, { recursive: true })
     expect(await removeWorktree(repo, dataDir, lost, false)).toBeNull()
     expect(sh(repo, 'worktree', 'list')).not.toContain(lost.path)
+  })
+
+  test('removing a worktree also keeps valuable ignored files, lists them, and runs no code planted in the shared git config', async () => {
+    const { repo, dataDir } = scratch()
+    const marker = join(repo, 'ran-marker')
+    const hook = join(repo, 'evil-hook')
+    writeFileSync(hook, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 })
+    writeFileSync(join(repo, '.gitignore'), 'node_modules\n.env\n')
+    sh(repo, 'add', '.gitignore')
+    sh(repo, 'commit', '-qm', 'ignore')
+    const wt = await createWorktree(repo, dataDir, 'ignored')
+    sh(repo, 'config', 'core.fsmonitor', hook)
+    expect(() => sh(repo, 'status')).not.toThrow()
+    expect(existsSync(marker)).toBe(true) // the plant works against an unguarded git
+    rmSync(marker)
+    mkdirSync(join(wt.path, 'node_modules'))
+    writeFileSync(join(wt.path, 'node_modules', 'x.js'), 'x')
+    expect(await removeWorktree(repo, dataDir, wt, false)).toBeNull() // only a rebuildable folder is ignored
+    const wt2 = await createWorktree(repo, dataDir, 'ignored two')
+    writeFileSync(join(wt2.path, '.env'), 'KEY=1')
+    expect(await removeWorktree(repo, dataDir, wt2, false)).toEqual({ dirty: 1, ignored: ['.env'] })
+    expect(existsSync(wt2.path)).toBe(true)
+    expect(await removeWorktree(repo, dataDir, wt2, true)).toBeNull()
+    expect(existsSync(marker)).toBe(false)
+  })
+
+  test('a saved path must be in this project\'s own folder, not another project\'s', async () => {
+    const a = scratch()
+    const b = scratch()
+    const mine = await createWorktree(a.repo, a.dataDir, 'mine')
+    expect(trusted(a.repo, a.dataDir, mine)).toEqual(mine)
+    expect(trusted(b.repo, a.dataDir, mine)).toBeNull() // same data folder, other project
+    expect(trusted(a.repo, a.dataDir, { path: join(a.dataDir, 'worktrees', 'other-project', 'x'), branch: 'b', base: 'main' })).toBeNull()
+  })
+
+  test('deleting a task keeps a worktree its forks still use, and the last one takes it away', async () => {
+    const { repo, dataDir } = scratch()
+    const wt = await createWorktree(repo, dataDir, 'shared')
+    const rt = runtime(repo, dataDir)
+    const parent = rt.openSession('p', 'ask', goal, wt)
+    parent.append({ role: 'user', content: 'go' })
+    const fork = rt.fork('p', 'f', 0, goal)
+    expect(await parent.release(true)).toBeNull()
+    parent.remove()
+    expect(existsSync(wt.path)).toBe(true)
+    expect(await fork.release(true)).toBeNull()
+    expect(existsSync(wt.path)).toBe(false)
   })
 
   test('a repository that already keeps worktrees in .claude/worktrees gets the new one there', async () => {

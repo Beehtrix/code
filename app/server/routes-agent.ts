@@ -54,7 +54,7 @@ export interface AgentSession {
   /** The folder of the task's own worktree (ADR-146); absent when it works in the project folder. */
   workRoot?(): string | undefined
   /** Removes that worktree. Null: done or nothing to do. `dirty`: uncommitted files, kept unless forced. */
-  release?(force: boolean): Promise<{ dirty: number } | { error: string } | null>
+  release?(force: boolean): Promise<{ dirty: number; ignored?: string[] } | { error: string } | null>
 }
 
 export interface GoalOps {
@@ -232,7 +232,7 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     if (task.turns > 0 || task.session.busy?.()) return json({ error: 'This task is still working. Press Stop first.', code: 'busy' }, 409)
     // Its worktree goes with it. A folder with uncommitted work stays until the person says to remove it anyway.
     const kept = await task.session.release?.(force)
-    if (kept && 'dirty' in kept) return json({ error: `Its worktree has ${kept.dirty} uncommitted file${kept.dirty === 1 ? '' : 's'}. Deleting the task removes them from disk; the branch stays.`, code: 'worktree-dirty', dirty: kept.dirty }, 409)
+    if (kept && 'dirty' in kept) return json({ error: `Its worktree has ${kept.dirty} uncommitted or ignored file${kept.dirty === 1 ? '' : 's'}${kept.ignored ? ` (ignored, not rebuildable: ${kept.ignored.join(', ')})` : ''}. Deleting the task removes them from disk; the branch stays.`, code: 'worktree-dirty', dirty: kept.dirty }, 409)
     if (kept) return json({ error: kept.error, code: 'worktree-kept' }, 409)
     task.session.remove?.()
     tasks.delete(task.id)

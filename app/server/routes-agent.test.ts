@@ -5,7 +5,7 @@ import { approvalPayload } from './agent-runtime'
 import { cleanEnhanced, enhancePrompt, ENHANCER_SYSTEM } from './enhance'
 import { payloadHash } from './approval'
 import { type AgentSession, createAgentRoutes, MAX_MESSAGE_CHARS } from './routes-agent'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createPullRequests } from './pull-requests'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -759,6 +759,22 @@ describe('pull requests in the task summary', () => {
     await call('/api/tasks')
     await settle()
     expect((await list(call)).pullRequests).toEqual([{ url: 'https://github.com/o/r/pull/3', number: 3 }])
+  })
+
+  test('a core.fsmonitor planted in the shared git config is not run by the branch read or by gh\'s own git calls', async () => {
+    // gh here runs `git status` as the real one does when it resolves a repository; the config key would run the marker script.
+    const { dir, bin } = repo('feat', `git status >/dev/null 2>&1; case "$2" in list) echo '[]' ;; esac`)
+    const marker = join(dir, 'ran-marker')
+    const hook = join(dir, 'evil-hook')
+    writeFileSync(hook, `#!/bin/sh\ntouch '${marker}'\n`, { mode: 0o755 })
+    Bun.spawnSync(['git', '-C', dir, 'config', 'core.fsmonitor', hook])
+    Bun.spawnSync(['git', '-C', dir, 'status'])
+    expect(existsSync(marker)).toBe(true) // the plant works against an unguarded git
+    rmSync(marker)
+    const { call } = setup({ pullRequests: createPullRequests({ repo: dir, gh: bin }).for })
+    await call('/api/tasks', 'POST', { goal: goalBody })
+    for (let i = 0; i < 2; i++) { await call('/api/tasks'); await settle() }
+    expect(existsSync(marker)).toBe(false)
   })
 
   test('the main branch has no pull requests of its own, and a task with none has no field', async () => {

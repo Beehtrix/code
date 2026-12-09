@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, endedOf, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, chainRows, stepSummary, ago, plainText, readableTitle, planNow, commandFailure } from './model.js'
+import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, endedOf, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, chainRows, stepSummary, ago, plainText, readableTitle, planNow, commandFailure, resetsLong } from './model.js'
 
 describe('truncate and plural', () => {
   test('cuts with an ellipsis only when longer than max', () => {
@@ -47,6 +47,7 @@ describe('sidebarTasks', () => {
 
 describe('toolLineView', () => {
   test('a failed or refused call never reads like a success', () => {
+    expect(toolLineView('Worktree fix-ab12cd: branch claude/fix-ab12cd, cut from main. Folder: /x')).toMatchObject({ verb: 'Worktree', rest: 'fix-ab12cd: branch claude/fix-ab12cd, cut from main. Folder: /x' })
     expect(toolLineView('Updated src/math.js Failed')).toMatchObject({ verb: 'Updated', files: ['src/math.js'], failed: true, refused: false })
     expect(toolLineView('Not done: Write NEW.md (not approved)')).toMatchObject({ verb: 'Not done', rest: 'Write NEW.md (not approved)', files: [], refused: true })
     expect(toolLineView('Wrote NEW.md')).toMatchObject({ verb: 'Wrote', files: ['NEW.md'], failed: false, refused: false })
@@ -686,4 +687,10 @@ test('planNow: marked step, else first unfinished, none when idle', () => {
 test('duration shows <1s for sub-second and endedOf tells a timeout or kill from a plain end', () => {
   expect([duration(0), duration(400), duration(280000)]).toEqual(['<1s', '<1s', '4m 40s'])
   expect([endedOf('x\ntimed out'), endedOf('x\nexit 124'), endedOf('exit 143'), endedOf('exit 1'), endedOf('ok')]).toEqual(['timed-out', 'timed-out', 'interrupted', undefined, undefined])
+})
+
+test('the banner reset time reads Sat, Dec 12, 1:00 PM in an en-US browser', () => {
+  const at = new Date(2026, 11, 12, 13, 0).getTime() / 1000
+  if (new Intl.DateTimeFormat().resolvedOptions().locale === 'en-US') expect(resetsLong(at)).toBe('Resets Sat, Dec 12, 1:00 PM')
+  else expect(resetsLong(at)).toMatch(/^Resets /)
 })

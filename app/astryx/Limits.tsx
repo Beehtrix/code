@@ -9,6 +9,7 @@ import { ProgressBar } from '@astryxdesign/core/ProgressBar'
 import { VStack } from '@astryxdesign/core/Stack'
 import { Text } from '@astryxdesign/core/Text'
 import { getUsage } from '../web/api.js'
+import { resetsLong } from '../web/model.js'
 import { DEMO } from './agent'
 
 const fetchImpl = (url, init = {}) => fetch(url, { ...init, credentials: 'same-origin' })
@@ -23,7 +24,6 @@ export const resetsRow = (sec, now = Date.now()) => {
   const t = new Date(sec * 1000)
   return sameDay(t, new Date(now)) ? `Resets at ${clock(t)}` : `Resets ${t.toLocaleDateString([], { weekday: 'short' })} ${clock(t)}`
 }
-export const resetsLong = (sec) => `Resets ${new Date(sec * 1000).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
 export const ago = (ms, now = Date.now()) => {
   const m = Math.floor((now - ms) / 60_000)
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.floor(m / 60)} h ago` : `${Math.floor(m / 1440)} d ago`

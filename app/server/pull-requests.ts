@@ -2,9 +2,11 @@
 // current branch (tasks without a worktree share the project's checkout): `gh pr list --head <branch>` finds its pull requests. Pull
 // request links the task itself printed are looked up with `gh pr view`. Answers come from a cache and are filled in
 // the background, so a request never waits on gh; the page asks again every few seconds. A missing or logged-out gh
-// fails quietly: links the task printed still show, without a state.
+// fails quietly: links the task printed still show, without a state. The agent can write in a task's worktree, which
+// shares .git/config with the project, so git here runs with the git panel's GUARD config and gh gets it as environment.
 import { spawn } from 'node:child_process'
 import { childEnv } from '../../packages/core/src/env'
+import { GUARD, GUARD_ENV, runGit } from '../../packages/core/src/git'
 
 export interface PullRequest {
   url: string
@@ -25,7 +27,7 @@ const TRUNK = new Set(['main', 'master', 'HEAD', ''])
 function run(bin: string, args: string[], cwd: string): Promise<string | null> {
   return new Promise((resolve) => {
     try {
-      const child = spawn(bin, args, { cwd, env: childEnv(process.env), stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000 })
+      const child = spawn(bin, args, { cwd, env: { ...childEnv(process.env), ...GUARD_ENV }, stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000 })
       let out = ''
       child.stdout.on('data', (d) => { if (out.length < 200_000) out += d })
       child.on('error', () => resolve(null))
@@ -48,7 +50,7 @@ function parse(v: unknown): PullRequest | null {
   }
 }
 
-export function createPullRequests(o: { repo: string; gh?: string; git?: string; ttlMs?: number }) {
+export function createPullRequests(o: { repo: string; gh?: string; ttlMs?: number }) {
   const gh = o.gh ?? 'gh'
   const ttl = o.ttlMs ?? 60_000
   const cache = new Map<string, { at: number; value: PullRequest[]; busy: boolean }>()
@@ -69,8 +71,8 @@ export function createPullRequests(o: { repo: string; gh?: string; git?: string;
   // The branch checked out in `dir`: the project's, or a task's own worktree.
   function branch(dir: string): string {
     const b = cached(`branch:${dir}`, async () => {
-      const out = await run(o.git ?? 'git', ['rev-parse', '--abbrev-ref', 'HEAD'], dir)
-      return out === null ? null : [{ url: `branch:${out.trim()}` }]
+      const r = await runGit(dir, [...GUARD, 'rev-parse', '--abbrev-ref', 'HEAD'], 8000)
+      return r.ok ? [{ url: `branch:${r.stdout.trim()}` }] : null
     })[0]?.url.slice(7) ?? ''
     return TRUNK.has(b) ? '' : b
   }
