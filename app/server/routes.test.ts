@@ -447,16 +447,31 @@ describe('token usage store (ADR-145)', () => {
     u.limit('a1', { fiveHour: { utilization: 0.4, resetsAt: now / 1000 + 60 }, sevenDay: { utilization: 0.1, resetsAt: now / 1000 - 60 } })
     expect(Object.values(u.report('all').limits)[0]).toMatchObject({ fiveHour: { utilization: 0.4 } })
     expect((Object.values(u.report('all').limits)[0] as any).sevenDay).toBeUndefined()
-    expect(claudeLimits({ rate_limit_info: { unifiedWindows: { five_hour: { utilization: 2, resetsAt: 5 } } } })).toBeNull()
+    expect(claudeLimits({ rate_limit_info: { unifiedWindows: { five_hour: { utilization: 50, resetsAt: 5 } } } })).toBeNull()
+    expect(claudeLimits({ rate_limit_info: { unifiedWindows: { five_hour: { utilization: 1.2, resetsAt: 5 } } } })).toMatchObject({ fiveHour: { utilization: 1.2 } })
     expect(claudeLimits({})).toBeNull()
   })
   test('account ids are stable, differ per login, and never hold the key or the email', () => {
     expect(claudeAccount({ email: 'a@x.test', orgId: 'o' })!.id).toBe(claudeAccount({ email: 'a@x.test', orgId: 'o' })!.id)
     expect(claudeAccount({ email: 'a@x.test', orgId: 'o' })!.id).not.toBe(claudeAccount({ email: 'b@x.test', orgId: 'o' })!.id)
-    expect(claudeAccount({ authMethod: 'x' })).toBeNull()
+    expect(claudeAccount({ authMethod: 'api_key' })!.label).toContain('api_key')
     const k = keyAccount('sk-secret-abcdef', 'Nexus')
     expect(JSON.stringify(k)).not.toContain('secret')
     expect(keyAccount('other-key', 'Nexus').id).not.toBe(k.id)
+  })
+  test('usage survives a restart, counts once, and keeps accounts apart', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fcr-usage-'))
+    const t = { input: 10, output: 5, cacheRead: 3, cacheWrite: 1 }
+    const a = claudeAccount({ email: 'a@x.test', orgId: 'o' })!
+    const b = claudeAccount({ email: 'b@x.test', orgId: 'o' })!
+    const u = createUsage(dir)
+    u.record({ provider: 'claude-local', account: a, model: 'm', tokens: t })
+    u.record({ provider: 'claude-local', account: b, model: 'm', tokens: t })
+    u.record({ provider: 'claude-local', account: a, model: 'm', tokens: null })
+    u.flush()
+    const r = createUsage(dir).report('all')
+    expect(r.rows.length).toBe(2)
+    expect(r.totals).toMatchObject({ input: 20, output: 10, cacheRead: 6, turns: 3, unreported: 1 })
   })
   test('GET /api/usage needs the session and a known range', async () => {
     expect((await fetch(s.url + '/api/usage')).status).toBeGreaterThanOrEqual(400)

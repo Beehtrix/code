@@ -29,7 +29,11 @@ const hash = (s: string, n: number) => createHash('sha256').update(s).digest('he
 /** A Claude login: the same email in the same organization is the same account. */
 export function claudeAccount(status: Record<string, unknown>): Account | null {
   const email = short(status.email, 120)
-  if (!email) return null
+  // A login without an email (an API key given to claude): still one account, so its tokens are not dropped.
+  if (!email) {
+    const method = short(status.authMethod, 30) || 'unknown'
+    return { id: `claude-${hash(method, 8)}`, label: `Claude (${method}, no email)`, kind: 'login' }
+  }
   const plan = short(status.subscriptionType ?? status.planTier, 30)
   return { id: hash(`${email}|${short(status.orgId, 80)}`, 12), label: email, kind: 'login', ...(plan ? { plan } : {}) }
 }
@@ -52,15 +56,17 @@ export function claudeUsage(result: Record<string, any> | null): { model: string
   return [{ model: 'unknown', tokens: { input: count(u.input_tokens), output: count(u.output_tokens), cacheRead: count(u.cache_read_input_tokens), cacheWrite: count(u.cache_creation_input_tokens) } }]
 }
 
-/** The 5-hour and weekly windows of a `rate_limit_event`, or null unless at least one is well formed. */
+/** The 5-hour and weekly windows of a `rate_limit_event` (utilization can pass 1 when a window is overrun; kept, not hidden), or null unless at least one is well formed. */
 export function claudeLimits(ev: Record<string, any> | null): Omit<Limits, 'seenAt'> | null {
   const w = ev?.rate_limit_info?.unifiedWindows
-  const one = (x: any): Window | undefined => (x && typeof x.utilization === 'number' && x.utilization >= 0 && x.utilization <= 1 && typeof x.resetsAt === 'number' && Number.isFinite(x.resetsAt) ? { utilization: x.utilization, resetsAt: x.resetsAt } : undefined)
+  const one = (x: any): Window | undefined => (x && typeof x.utilization === 'number' && x.utilization >= 0 && x.utilization <= 10 && typeof x.resetsAt === 'number' && Number.isFinite(x.resetsAt) ? { utilization: x.utilization, resetsAt: x.resetsAt } : undefined)
   const fiveHour = one(w?.five_hour)
   const sevenDay = one(w?.seven_day)
   return fiveHour || sevenDay ? { ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}) } : null
 }
 
+// Calendar days back, not 24-hour steps: a daylight-saving change must not make a week 6 or 8 days.
+const daysAgo = (t: number, n: number) => { const d = new Date(t); d.setDate(d.getDate() - n); return d.getTime() }
 const day = (t: number) => {
   const d = new Date(t)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -86,7 +92,7 @@ export function createUsage(dataDir: string, now: () => number = Date.now) {
   }
   const later = () => { timer ??= setTimeout(flush, 500) }
   const fold = () => {
-    const cut = day(now() - KEEP_DAYS * 86400_000)
+    const cut = day(daysAgo(now(), KEEP_DAYS))
     const old = Object.keys(saved.days).filter((d) => d < cut && d !== 'before')
     for (const d of old) {
       const into = (saved.days.before ??= {})
@@ -118,7 +124,7 @@ export function createUsage(dataDir: string, now: () => number = Date.now) {
 
   function report(range: Range) {
     const t = now()
-    const first = range === 'today' ? day(t) : range === 'week' ? day(t - 6 * 86400_000) : ''
+    const first = range === 'today' ? day(t) : range === 'week' ? day(daysAgo(t, 6)) : ''
     const rows = new Map<string, any>()
     for (const [d, keys] of Object.entries(saved.days)) {
       if (first && (d === 'before' || d < first)) continue

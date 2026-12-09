@@ -117,5 +117,5 @@ for (const [at, step] of script.entries()) {
   if (reopening) await new Promise(() => setInterval(() => undefined, 1000))
 }
 const modelUsage = { 'claude-sonnet-5-5': { inputTokens: 100, outputTokens: 20, cacheReadInputTokens: 5, cacheCreationInputTokens: 3 }, 'claude-haiku-5-5': { inputTokens: 10, outputTokens: 2, cacheReadInputTokens: 0, cacheCreationInputTokens: 0 } }
-emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.25, resetsAt: Math.floor(Date.now() / 1000) + 3600, status: 'allowed' }, seven_day: { utilization: 5, resetsAt: 1 } } } })
+emit({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', unifiedWindows: { five_hour: { utilization: 0.25, resetsAt: Math.floor(Date.now() / 1000) + 3600, status: 'allowed' }, seven_day: { utilization: 50, resetsAt: 1 } } } })
 emit({ type: 'result', subtype: 'success', is_error: false, num_turns: n + 1, result: last, modelUsage })

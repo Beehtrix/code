@@ -41,7 +41,8 @@ export function useUsage(range) {
     try {
       setState({ report: await getUsage(fetchImpl, range), error: '' })
     } catch (err) {
-      setState((s) => ({ ...s, error: describeError(err) }))
+      // Keep the last report only if it is for this period; a stale one under a new label would mislead.
+      setState((s) => ({ report: s.report?.range === range ? s.report : null, error: describeError(err) }))
     }
   }, [range])
   useEffect(() => {
@@ -53,14 +54,16 @@ export function useUsage(range) {
 }
 
 const when = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-const cells = (r) => [fmtTokens(r.input), fmtTokens(r.output), `${fmtTokens(r.cacheRead)} / ${fmtTokens(r.cacheWrite)}`, String(r.turns)]
+// A row whose every call reported nothing shows "not reported", not a misleading 0.
+const cells = (r) => (r.turns > 0 && r.unreported === r.turns ? ['not reported', 'not reported', 'not reported', String(r.turns)] : [fmtTokens(r.input), fmtTokens(r.output), `${fmtTokens(r.cacheRead)} / ${fmtTokens(r.cacheWrite)}`, String(r.turns)])
 
 function Limit({ name, w }) {
   const pct = Math.round(w.utilization * 100)
+  const bar = Math.min(pct, 100)
   return (
     <VStack gap={1}>
       <HStack hAlign="space-between"><Text>{name}</Text><Text color="secondary">{pct}% used, resets {new Date(w.resetsAt * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</Text></HStack>
-      <ProgressBar label={name} isLabelHidden value={pct} max={100} />
+      <ProgressBar label={name} isLabelHidden value={bar} max={100} />
     </VStack>
   )
 }
@@ -103,7 +106,8 @@ function Account({ acct, limit }) {
 
 export function UsagePage() {
   const [range, setRange] = useState('today')
-  const { report, error } = useUsage(range)
+  const { report: loaded, error } = useUsage(range)
+  const report = loaded && (DEMO || loaded.range === range) ? loaded : null
   // Provider, then account: one login or key is one card. The same email on two providers would not merge.
   const accounts = []
   for (const r of report?.rows ?? []) {
@@ -125,6 +129,7 @@ export function UsagePage() {
       </HStack>
       {error && <Banner status="error" title="Could not load usage" description={error} />}
       {t && accounts.length > 0 && <Text>{fmtTokens(t.input)} in / {fmtTokens(t.output)} out across {t.turns} call(s)</Text>}
+      {!report && !error && <Text color="secondary">Loading usage...</Text>}
       {report && accounts.length === 0 && !error && <EmptyState icon={<Icon icon={ChartBarIcon} size="md" />} title="No usage in this period" description="Tokens are counted as tasks run." />}
       {accounts.map((a) => <Account key={a.key} acct={a} limit={report.limits?.[a.id]} />)}
     </VStack>

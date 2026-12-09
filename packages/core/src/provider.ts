@@ -28,7 +28,8 @@ export function parseUsage(u: any): Usage | undefined {
   const output = count(u?.completion_tokens)
   if (input === null || output === null) return undefined
   const cached = count(u?.prompt_tokens_details?.cached_tokens)
-  return { input, output, ...(cached !== null ? { cached } : {}) }
+  // OpenAI counts cached tokens inside prompt_tokens; input here is the uncached part, so input + cached is counted once.
+  return { input: cached !== null ? Math.max(0, input - cached) : input, output, ...(cached !== null ? { cached } : {}) }
 }
 
 export const MAX_TOKENS_CAP = 8192
