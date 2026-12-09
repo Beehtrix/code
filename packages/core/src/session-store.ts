@@ -21,10 +21,11 @@ function transcriptFile(appDataDir: string, taskId: string): string {
   return join(transcriptDir(appDataDir), `${taskId}.json`)
 }
 
-// Only well-formed image references survive; bytes are never in a thread.
+// Only well-formed image references survive; bytes are never in a thread. The type is served back as-is, so it must be an image type.
+const PIC_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 const picsOf = (v: unknown[]) => v.flatMap((p) => {
   const o = (typeof p === 'object' && p !== null ? p : {}) as Record<string, unknown>
-  return typeof o.id === 'string' && /^[a-f0-9]{32}$/.test(o.id) && typeof o.name === 'string' && typeof o.mediaType === 'string' ? [{ id: o.id, name: o.name.slice(0, 120), mediaType: o.mediaType }] : []
+  return typeof o.id === 'string' && /^[a-f0-9]{32}$/.test(o.id) && typeof o.name === 'string' && typeof o.mediaType === 'string' && PIC_TYPES.has(o.mediaType) ? [{ id: o.id, name: o.name.slice(0, 120), mediaType: o.mediaType }] : []
 }).slice(0, 4)
 
 // Returns a clean copy of the messages, or null when v does not match the Message type.
