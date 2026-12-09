@@ -9,7 +9,7 @@ import type { Effort } from '../../packages/core/src/policy'
 import type { ChecklistItem, Goal, GoalInput } from '../../packages/core/src/goal'
 import type { ChangeSummary, UndoResult } from '../../packages/core/src/undo'
 import type { Message, PendingApproval } from '../../packages/core/src/session'
-import type { ImagePart } from '../../packages/core/src/provider'
+import { explainInference, type ImagePart } from '../../packages/core/src/provider'
 import { payloadHash } from './approval'
 
 function realpathOrSelf(p: string): string {
@@ -294,8 +294,8 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
       const e = err as { name?: string; status?: unknown; kind?: unknown; hint?: unknown }
       // An outside agent's failure carries its own safe sentence (never a token or a credential).
       if (e?.name === 'AgentError' && typeof e.hint === 'string') return json({ error: e.hint, code: 'agent-failed', detail: { agent: true } }, 502)
-      const detail = e?.name === 'InferenceError' && typeof e.status === 'number' ? { status: e.status, kind: String(e.kind ?? '') } : undefined
-      return json({ error: 'agent turn failed, send a message to continue', code: 'turn-failed', ...(detail ? { detail } : {}) }, 502)
+      const detail = e?.name === 'InferenceError' ? { ...(typeof e.status === 'number' ? { status: e.status } : {}), kind: String(e.kind ?? '') } : undefined
+      return json({ error: e?.name === 'InferenceError' ? explainInference(e) : 'agent turn failed, send a message to continue', code: 'turn-failed', ...(detail ? { detail } : {}) }, 502)
     } finally {
       task.turns--
     }

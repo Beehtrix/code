@@ -408,6 +408,7 @@ describe('describeTurnError', () => {
     expect(describeTurnError(e(429))).toContain('429')
     expect(describeTurnError(new ApiError('x', 502))).toBe('The model request failed, try again.')
     expect(describeTurnError(new Error('boom'))).toBe('boom')
+    expect(describeTurnError(new ApiError('The model provider rejected the API key (401).', 502, { status: 401, kind: 'auth' }))).toContain('API key')
   })
 })
 

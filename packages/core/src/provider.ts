@@ -36,10 +36,12 @@ export const MAX_TOKENS_CAP = 8192
 export const DEFAULT_MAX_TOKENS = 1024
 export const DEFAULT_TIMEOUT_MS = 60_000
 export const DEFAULT_ATTEMPTS = 3
-export const MAX_RETRY_AFTER_MS = 30_000
+export const MAX_RETRY_AFTER_MS = 120_000
+export const RATE_LIMIT_ATTEMPTS = 5
 const BACKOFF_MS = 250
+const RATE_LIMIT_BACKOFF_MS = 1000
 
-export type InferenceErrorKind = 'auth' | 'rate-limit' | 'server' | 'network' | 'client' | 'protocol'
+export type InferenceErrorKind = 'auth' | 'rate-limit' | 'server' | 'network' | 'client' | 'protocol' | 'upstream'
 
 // Messages never include the key or the response body (a body may echo the key).
 export class InferenceError extends Error {
@@ -59,6 +61,21 @@ export interface ChatOpts {
   fetch?: typeof fetch
   sleep?: (ms: number) => Promise<void>
   random?: () => number
+}
+
+/** One sentence that names the cause of a failed model request. Never holds the key or the response body. */
+export function explainInference(e: { kind?: unknown; status?: unknown }): string {
+  const s = typeof e.status === 'number' ? ` (${e.status})` : ''
+  switch (e.kind) {
+    case 'auth': return `The model provider rejected the API key${s}. Check the key in Settings.`
+    case 'rate-limit': return `The model provider is rate limiting this key${s} and still refused after several waits. Wait a minute and send again.`
+    case 'server': return `The model provider had an error on its side${s}. Send again, or pick another model.`
+    case 'network': return 'The model provider could not be reached or timed out. Check the connection, then send again.'
+    case 'upstream': return 'The model provider answered with an error instead of a reply. Check the model name and your balance, then send again.'
+    case 'protocol': return 'The model provider sent a reply this app cannot read, or an empty one. Send again, or pick another model.'
+    case 'client': return `The model provider refused the request${s}. Check the model name, or start a new task if the thread is long.`
+    default: return 'The model request failed, try again.'
+  }
 }
 
 const RETRYABLE = new Set<InferenceErrorKind>(['network', 'rate-limit', 'server'])
@@ -129,8 +146,9 @@ async function send(o: ChatOpts, body: unknown): Promise<Sent> {
       clearTimeout(timer)
       err = new InferenceError('network', timedOut ? 'inference request timed out' : 'inference network error')
     }
-    if (n >= attempts || !RETRYABLE.has(err.kind)) throw err
-    const backoff = BACKOFF_MS * 2 ** (n - 1) * (0.5 + random() / 2)
+    const limit = err.kind === 'rate-limit' ? Math.max(attempts, RATE_LIMIT_ATTEMPTS) : attempts
+    if (n >= limit || !RETRYABLE.has(err.kind)) throw err
+    const backoff = (err.kind === 'rate-limit' ? RATE_LIMIT_BACKOFF_MS : BACKOFF_MS) * 2 ** (n - 1) * (0.5 + random() / 2)
     await sleep(retryAfter === undefined ? backoff : Math.max(backoff, retryAfter))
   }
 }
@@ -146,7 +164,10 @@ export async function chat(o: ChatOpts): Promise<Reply> {
   } finally {
     sent.disarm()
   }
-  const choice = j.choices?.[0] ?? {}
+  // A 200 can still carry an error object or no choice: that is a failure, never an empty answer.
+  if (j?.error) throw new InferenceError('upstream', 'inference reply carried an error')
+  if (!Array.isArray(j?.choices) || typeof j.choices[0] !== 'object' || j.choices[0] === null) throw new InferenceError('protocol', 'inference reply has no choices')
+  const choice = j.choices[0]
   const m = choice.message ?? {}
   const toolCalls: ToolCall[] = (m.tool_calls ?? []).map((c: any) => {
     let args: unknown = {}
@@ -170,6 +191,9 @@ export async function* chatStream(o: ChatOpts): AsyncGenerator<string> {
   // Rejects on abort, so a stalled read ends even when the body stream ignores the abort signal.
   const aborted = new Promise<never>((_, rej) => sent.ctl.signal.addEventListener('abort', () => rej(new Error('aborted')), { once: true }))
   aborted.catch(() => undefined)
+  // A stream that ends without one word of text is a failed reply, not an empty answer.
+  let got = false
+  const end = () => { if (!got) throw new InferenceError('protocol', 'inference stream had no content') }
   let buf = ''
   let stalled = false
   for (;;) {
@@ -189,11 +213,15 @@ export async function* chatStream(o: ChatOpts): AsyncGenerator<string> {
       buf = buf.slice(i + 1)
       if (!line.startsWith('data:')) continue
       const data = line.slice(5).trim()
-      if (data === '[DONE]') return
+      if (data === '[DONE]') return end()
       let d: unknown
-      try { d = JSON.parse(data)?.choices?.[0]?.delta?.content } catch { throw new InferenceError('protocol', 'inference stream event not JSON') }
-      if (typeof d === 'string' && d) yield d
+      try {
+        const ev = JSON.parse(data)
+        if (ev?.error) throw new InferenceError('upstream', 'inference stream carried an error')
+        d = ev?.choices?.[0]?.delta?.content
+      } catch (e) { throw e instanceof InferenceError ? e : new InferenceError('protocol', 'inference stream event not JSON') }
+      if (typeof d === 'string' && d) { got = true; yield d }
     }
-    if (chunk.done) return
+    if (chunk.done) return end()
   }
 }

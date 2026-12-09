@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, statSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { chat, chatStream, DEFAULT_MAX_TOKENS, InferenceError, MAX_TOKENS_CAP, retryAfterMs } from './provider'
+import { chat, chatStream, DEFAULT_MAX_TOKENS, InferenceError, explainInference, MAX_TOKENS_CAP, retryAfterMs } from './provider'
 import { BROKEN_CALL_NOTE, parseTextToolCalls, textHistory, toolPrompt, withTextTools } from './text-tools'
 import { checkResponseModel } from './policy'
 import { loadKey, redact, saveKey } from './keystore'
@@ -92,12 +92,12 @@ test('retries 429 and 5xx with jittered exponential backoff, then succeeds', asy
   const r = await chat({ ...base, fetch: s.f, sleep: async (ms) => { waits.push(ms) } })
   expect(r.text).toBe('done')
   expect(s.calls.n).toBe(3)
-  expect(waits).toEqual([125, 250]) // random() = 0 gives the lower jitter bound
+  expect(waits).toEqual([500, 250]) // random() = 0 gives the lower jitter bound; 429 backs off from 1s, 5xx from 250ms
 })
 test('typed errors: retryable kinds use 3 attempts, auth and other 4xx fail at once, no key in messages', async () => {
-  for (const [status, kind, calls] of [[429, 'rate-limit', 3], [503, 'server', 3], [400, 'client', 1], [403, 'auth', 1]] as const) {
+  for (const [status, kind, calls] of [[429, 'rate-limit', 5], [503, 'server', 3], [400, 'client', 1], [403, 'auth', 1]] as const) {
     const s = sequence([status, { error: 'k-12345678' }])
-    const e = await chat({ ...base, fetch: s.f }).catch((x) => x)
+    const e = await chat({ ...base, fetch: s.f, sleep: async () => {} }).catch((x) => x)
     expect(e).toBeInstanceOf(InferenceError)
     expect(e.kind).toBe(kind)
     expect(e.status).toBe(status)
@@ -108,7 +108,7 @@ test('typed errors: retryable kinds use 3 attempts, auth and other 4xx fail at o
 test('network errors retry, then surface as a typed error without the key', async () => {
   let n = 0
   const f = (async () => { n++; throw new Error('connect to k-12345678 failed') }) as unknown as typeof fetch
-  const e = await chat({ ...base, fetch: f }).catch((x) => x)
+  const e = await chat({ ...base, fetch: f, sleep: async () => {} }).catch((x) => x)
   expect(e.kind).toBe('network')
   expect(e.message).not.toContain('k-12345678')
   expect(n).toBe(3)
@@ -197,7 +197,7 @@ test('Retry-After on 429 and 503 is honored up to the cap; absent or past values
   const replies = [reply({ 'retry-after': '7' }), new Response('{}', { status: 503, headers: { 'retry-after': '999' } }), reply({ 'retry-after': '0' })]
   const f = (async () => replies.shift() ?? new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 })) as unknown as typeof fetch
   await chat({ ...base, attempts: 4, random: () => 1, fetch: f, sleep: async (ms) => { waits.push(ms) } })
-  expect(waits).toEqual([7000, 30000, 1000]) // third wait: Retry-After 0 falls back to backoff
+  expect(waits).toEqual([7000, 120000, 4000]) // third wait: Retry-After 0 falls back to the rate-limit backoff
   expect(retryAfterMs('Thu, 01 Jan 1970 00:00:00 GMT')).toBeUndefined()
 })
 test('a streamed reply longer than the timeout survives while each read gap stays under it', async () => {
@@ -231,4 +231,19 @@ test('usage is read only when both counts are valid; absent or garbage means non
   expect((await ask({ prompt_tokens: 12, completion_tokens: 3, prompt_tokens_details: { cached_tokens: 4 } })).usage).toEqual({ input: 8, output: 3, cached: 4 })
   expect((await ask({ prompt_tokens: 12, completion_tokens: 3 })).usage).toEqual({ input: 12, output: 3 })
   for (const bad of [undefined, {}, { prompt_tokens: '12', completion_tokens: 3 }, { prompt_tokens: -1, completion_tokens: 3 }, { prompt_tokens: 1.5, completion_tokens: 3 }]) expect((await ask(bad)).usage).toBeUndefined()
+})
+test('a 200 with an error body, no choices or an empty stream is a failure, and the cause reads specific', async () => {
+  const bad = async (json: unknown) => chat({ ...base, fetch: fake(200, json) }).catch((x) => x)
+  expect((await bad({ error: { message: 'k-12345678 over quota' } })).kind).toBe('upstream')
+  expect((await bad({ error: { message: 'k-12345678' } })).message).not.toContain('k-12345678')
+  expect((await bad({ choices: [] })).kind).toBe('protocol')
+  expect((await bad({})).kind).toBe('protocol')
+  expect((await bad({ choices: [{ message: { content: 'ok' } }] })).text).toBe('ok')
+  const stream = (sse: string) => (async () => new Response(sse, { status: 200 })) as unknown as typeof fetch
+  const drain = async (sse: string) => { try { for await (const _ of chatStream({ ...base, fetch: stream(sse) })); return null } catch (x: any) { return x.kind } }
+  expect(await drain('data: {"error":{"message":"x"}}\n\ndata: [DONE]\n')).toBe('upstream')
+  expect(await drain('data: [DONE]\n')).toBe('protocol')
+  expect(explainInference({ kind: 'auth', status: 401 })).toContain('API key')
+  expect(explainInference({ kind: 'rate-limit', status: 429 })).toContain('rate limiting')
+  expect(new Set(['auth', 'rate-limit', 'server', 'network', 'upstream', 'protocol', 'client'].map((kind) => explainInference({ kind }))).size).toBe(7)
 })

@@ -242,6 +242,8 @@ export async function undoTask(fetchImpl, taskId) {
 export function describeTurnError(err) {
   if (err?.name !== 'ApiError' || err.status !== 502 || err.detail?.agent === true) return err?.message ?? String(err)
   const s = err.detail?.status
+  // The server names the cause of a provider failure itself (explainInference).
+  if (err.detail?.kind && s !== 402 && s !== 413) return err.message
   if (s === 402) return 'The model provider refused the request (402: out of credits). Check your key balance.'
   if (s === 413) return 'The request was too large for the model (413). Try a smaller question or start a new task.'
   if (s === 429) return '429: rate limit or daily quota used up, try again later.'
