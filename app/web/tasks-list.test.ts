@@ -207,6 +207,7 @@ test('pullRequestLinks keeps https pull request links, labels them, and drops du
   expect(links[1].title).toBe('Fix it')
   expect(pullRequestLinks({})).toEqual([])
   expect(pullRequestLinks(undefined)).toEqual([])
+})
 
 test('renderTasks shows a PR icon with its state only on rows with linked PRs', () => {
   const box = mount()
