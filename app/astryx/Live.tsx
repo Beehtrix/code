@@ -77,6 +77,23 @@ export function Working({ rows }) {
   )
 }
 
+// The one line a working turn folds into, in words that follow what happens: Thinking when nothing runs, what the action
+// is for (or "Running a command") when one does, the agent's name, "Running N actions" when several do. With its time.
+export function WorkLine({ rows }) {
+  const now = useNow()
+  const { running } = liveWork(rows)
+  const [step] = running
+  const words = !step ? 'Thinking' : running.length > 1 ? `Running ${running.length} actions` : step.name.startsWith('Agent: ') ? step.name : step.about ?? 'Running a command'
+  const since = rows.findLast((r) => r.role === 'user')?.at
+  return (
+    <span className="fl-line">
+      <Spinner size="sm" label="Working" isLabelHidden />
+      <span className="fl-line-text" role="status" aria-live="polite" aria-atomic="true">{words}</span>
+      {since && <span className="fl-took">{duration(now - since)}</span>}
+    </span>
+  )
+}
+
 // The Parallel execution tab appears when a run starts agents, or a command has run for a while, without taking the
 // person away from what they read. Once for each turn, so a tab they closed stays closed until the next one.
 export function useOfferParallel(agent, add) {

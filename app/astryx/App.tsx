@@ -127,7 +127,7 @@ import { mergeDraft } from '../web/task-start.js'
 import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, toolCalls, turns, pickRows, readOpen, writeOpen, readableTitle } from '../web/model.js'
 import { Collapsible } from '@astryxdesign/core/Collapsible'
 import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took, usePlanLinks } from './Steps'
-import { useOfferParallel, Working } from './Live'
+import { useOfferParallel, Working, WorkLine } from './Live'
 import { topbarItems } from './topbar'
 import { useTopbarFit } from './TopbarFit'
 import { BranchChip, FolderChip, WorkIn } from './WorkIn'
@@ -581,9 +581,9 @@ function Thread({ agent, onOpen, onPaste }) {
               return (
                 <>
                   <Collapsible className="fl-step fl-working-fold" isOpen={opened[key] === true} onOpenChange={() => flip(key)} trigger={
-                    <span className="fl-line"><Spinner size="sm" label="Working" isLabelHidden /><span className="fl-line-text">Working… {older.length} {older.length === 1 ? 'step' : 'steps'}</span></span>
+                    <WorkLine rows={agent.rows} />
                   }>
-                    {opened[key] === true && <VStack gap={1} hAlign="stretch">{older.map(one)}</VStack>}
+                    {opened[key] === true && <VStack gap={1} hAlign="stretch">{older.map(one)}<Working rows={agent.rows} /></VStack>}
                   </Collapsible>
                 </>
               )
@@ -632,7 +632,7 @@ function Thread({ agent, onOpen, onPaste }) {
           {openApprovals && <div className="s20-approval-room" aria-hidden="true" />}
         </VStack>
       ) : (
-        busy && <Working rows={agent.rows} />
+        busy && !(all.at(-1) && threadRows(all.at(-1).work).length > 0) && <Working rows={agent.rows} />
       )}
     </ChatMessageList>
   )
