@@ -4711,3 +4711,8 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-topleft > .wt-chip, .fl-topleft > .wt-branch { flex: 0 1 auto; min-width: 0; max-width: 200px; overflow: hidden; }
 .fl-topleft > .wt-chip .astryx-badge, .fl-topleft > .wt-branch .astryx-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wt-workin { white-space: nowrap; }
+/* Attached images (ADR-141): composer thumbnails and the images under a sent message. */
+.fl-thumb { width: 88px; }
+.fl-thumb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.fl-sent-images { margin-top: 8px; }
+.fl-attach-note { display: block; }
