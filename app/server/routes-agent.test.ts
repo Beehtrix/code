@@ -397,8 +397,10 @@ describe('how the last turn ended, for the queue in the page (ADR-142)', () => {
     expect(await turn(() => end(false))).toBe('halted')
     expect(await turn(() => fail())).toBe('halted')
     expect(await turn(async () => { await call('/api/tasks/task-1/stop', 'POST', {}); end() })).toBe('halted')
+    expect(await listed()).toMatchObject({ cancelled: true })
     // A Stop belongs to the turn it stopped, not to the next one.
     expect(await turn(() => end(true))).toBe('ok')
+    expect(await listed()).not.toHaveProperty('cancelled')
   })
 })
 

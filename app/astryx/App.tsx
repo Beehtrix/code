@@ -1219,6 +1219,12 @@ export function App() {
   }
   useEffect(() => {
     const onKey = (e) => {
+      // Esc stops the running turn, unless something else (a menu, the model list) already took the key.
+      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && !agent.lost && agent.active?.canStop && !document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) {
+        e.preventDefault()
+        agent.stop()
+        return
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n') {
         e.preventDefault()
         newTask()
@@ -1226,7 +1232,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [agent.select])
+  }, [agent.select, agent.stop, agent.active?.canStop, agent.lost])
 
   return (
     <Card variant="transparent" padding={0} className="fl-window"><AppShell contentPadding={0} sideNav={<Rail agent={agent} handleRef={railRef} onNewTask={newTask} onOpenKey={() => setKeyOpen(true)} onSkills={() => setSkillsOpen(true)} onRename={(task) => !agent.demo && setRenaming(task)} onDelete={deleteTasks} />}>
@@ -1246,6 +1252,8 @@ export function App() {
                 ]}
               />
               {(agent.demo ? 'gomoku-ai' : agent.status.project) && <Badge label={agent.demo ? 'gomoku-ai' : agent.status.project} icon={<Icon icon={FolderIcon} size="sm" />} />}
+              {!agent.lost && agent.active?.canStop && <Button label="Stop" variant="ghost" size="sm" onClick={agent.stop} />}
+              {!agent.lost && !agent.active?.canStop && agent.active?.cancelled && <Badge label="Cancelled" />}
               {agent.branch && <Badge label={agent.branch} icon={<Icon icon={BranchGlyph} size="sm" />} />}
               <MoreMenu size="sm" label="More" items={[{ label: previewOpen ? 'Hide panel' : 'Show panel', onClick: () => setPreviewOpen((v) => !v) }]} />
             </HStack>
