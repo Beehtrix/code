@@ -15,7 +15,7 @@ import {
 } from './model.js'
 import { $, el, icon, setStatus } from './dom.js'
 import { groupSteps } from './step-groups.js'
-import { buildTaskList } from './tasks-list.js'
+import { buildTaskList, pullRequestLinks } from './tasks-list.js'
 
 // updatedAt arrives as epoch milliseconds (0 when unknown). Returns ISO 8601 for tasks-list.js, or '' when unknown.
 export function isoOrEmpty(ms) {
@@ -693,4 +693,14 @@ export function renderUndoResult(result) {
         ]
       : []),
   )
+}
+
+// PR badges in the task details: one icon link per linked pull request. Empty when the task has none.
+export function renderPrBadges(task) {
+  const box = $('active-prs')
+  if (!box) return
+  const links = pullRequestLinks(task).map((pr) =>
+    el('a', { class: 'pr-badge', href: pr.url, target: '_blank', rel: 'noopener noreferrer', title: pr.title, 'aria-label': pr.title }, icon('pull-request', 'icon pr-icon'), el('span', {}, pr.label)),
+  )
+  box.replaceChildren(...links)
 }
