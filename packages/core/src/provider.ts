@@ -171,6 +171,9 @@ export async function chat(o: ChatOpts): Promise<Reply> {
 export async function* chatStream(o: ChatOpts): AsyncGenerator<string> {
   const sent = await send(o, payload(o, { stream: true }))
   sent.disarm()
+  // disarm detached Stop; keep it live while the stream is read.
+  if (o.signal?.aborted) sent.ctl.abort()
+  else o.signal?.addEventListener('abort', () => sent.ctl.abort(), { once: true })
   if (!sent.res.body) throw new InferenceError('protocol', 'inference stream has no body')
   const reader = sent.res.body.pipeThrough(new TextDecoderStream()).getReader()
   const idleMs = o.timeoutMs ?? DEFAULT_TIMEOUT_MS
