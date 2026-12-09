@@ -611,6 +611,21 @@ export function createClaudeAgent(o: ClaudeOpts) {
       if (l) o.usage.limit(info.account.id, l)
       return l !== null
     },
+    /**
+     * One plain rewrite for Prettify: no tools, no session, run in an empty folder, the text on stdin. Rejects when claude
+     * is missing or answers nothing, so the composer can say so.
+     */
+    async enhance(text: string, system: string): Promise<string> {
+      const bin = process.platform === 'win32' ? null : locate()
+      if (!bin) throw Object.assign(new Error('Claude Code is not installed on this computer.'), { code: 'enhance-unavailable' })
+      const dir = join(o.dataDir, 'claude-agent')
+      mkdirSync(dir, { recursive: true, mode: 0o700 })
+      const lines: string[] = []
+      await launch(bin, ['-p', '--tools', '', '--system-prompt', system, '--model', 'haiku', '--no-session-persistence'], claudeEnv(o.env, searchPath()), text, (l) => (lines.push(l), null), new AbortController().signal, PREFLIGHT_TIMEOUT_MS, dir)
+      const out = lines.join('\n').trim()
+      if (out === '') throw Object.assign(new Error('Claude Code gave no answer. Try again.'), { code: 'enhance-unavailable' })
+      return out
+    },
     /** Stops every claude process this server started, then the hook listener. */
     async shutdown(): Promise<void> {
       closing = true

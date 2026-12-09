@@ -14,7 +14,7 @@ import { createAgentRuntime } from './agent-runtime'
 import { AgentError, createClaudeAgent } from './claude-agent'
 import claudeLocal from '../connectors/claude-local.json'
 import { createAgentRoutes } from './routes-agent'
-import { enhancePrompt } from './enhance'
+import { cleanEnhanced, ENHANCER_SYSTEM, enhancePrompt } from './enhance'
 import { createPullRequests } from './pull-requests'
 import { createRoutines } from './routines'
 import { createUsage, keyAccount } from './usage'
@@ -180,8 +180,8 @@ export function start(port = 0, deps: Deps = {}) {
     newWorktree: isGitRepo(deps.projectRoot ?? process.cwd()) ? (title) => createWorktree(deps.projectRoot ?? process.cwd(), dataDir, title) : undefined,
     openFolder,
     pullRequests: createPullRequests({ repo: deps.projectRoot ?? process.cwd(), gh: deps.gh }).for,
-    // Claude on this computer has no plain chat call here, so Prettify needs a model with a key.
-    enhance: (text) => (settings.active === 'claude-local' ? Promise.reject(Object.assign(new Error('Prettify needs a model with a key; Claude on this computer is not used for it.'), { code: 'enhance-unavailable' })) : enhancePrompt(chatFn, text)),
+    // Claude on this computer answers through its own program: no tools, no session.
+    enhance: async (text) => (settings.active === 'claude-local' ? cleanEnhanced(await claude().enhance(text, ENHANCER_SYSTEM)) : enhancePrompt(chatFn, text)),
     log: (line) => {
       const clean = savedKeys().reduce((out, k) => redact(out, k), line)
       console.error(clean)
