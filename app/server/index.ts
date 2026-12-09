@@ -13,6 +13,7 @@ import { createAgentRuntime } from './agent-runtime'
 import { AgentError, createClaudeAgent } from './claude-agent'
 import claudeLocal from '../connectors/claude-local.json'
 import { createAgentRoutes } from './routes-agent'
+import { enhancePrompt } from './enhance'
 import { HIDDEN_REMOTE, listSkills, loadRemote, REMOTE_SOURCE, wantsRemote } from './skills'
 import { startTerminal } from './terminal'
 import { serveFile, staticFor } from './static'
@@ -151,6 +152,8 @@ export function start(port = 0, deps: Deps = {}) {
     knownKeys: () => savedKeys(),
     projectRoot: deps.projectRoot ?? process.cwd(),
     runTurn: runtime.runTurn,
+    // Claude on this computer has no plain chat call here, so Prettify needs a model with a key.
+    enhance: (text) => (settings.active === 'claude-local' ? Promise.reject(Object.assign(new Error('Prettify needs a model with a key; Claude on this computer is not used for it.'), { code: 'enhance-unavailable' })) : enhancePrompt(chatFn, text)),
     log: (line) => console.error(savedKeys().reduce((out, k) => redact(out, k), line)),
   })
 
