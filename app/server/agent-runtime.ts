@@ -208,6 +208,8 @@ export class TaskAgent implements AgentSession {
   private readonly grants = new Set<string>()
   // Content from outside the project reached this task. Sticky, and no command is allowed by itself after it.
   private outside = false
+  // Tokens this task has spent, as reported (ADR-145). Saved with the thread.
+  private spent = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }
   // Other folders the person allowed for this task (ADR-135). Never saved: a command could write the thread file.
   private readonly folders: string[] = []
   // Folders of local skills the person loaded in this task (ADR-140): read-only, and only their own files.
@@ -217,7 +219,7 @@ export class TaskAgent implements AgentSession {
     this.goal = goal
     this.o = o
     this.id = id
-    // tokenCeiling is 0 because provider.chat returns no usage; the ceiling is not charged yet (see report).
+    // tokenCeiling is 0: the goal budget is in steps. Real usage is counted per task in `spent`, not charged to a ceiling.
     this.session = new Session({ id, mode, tokenCeiling: 0, executor: async () => ({ output: '' }) })
     // The loop's gate is authoritative; the executor re-checks it and runs only what the loop allowed.
     // The stored paste key is masked by exact value in every tool output (ADR-106, ADR-114 point 7), read per call.
@@ -253,6 +255,7 @@ export class TaskAgent implements AgentSession {
     this.archived = saved.archived === true
     this.pinnedTask = saved.pinned === true
     this.outside = saved.outside === true
+    this.spent = { input: saved.usage?.input ?? 0, output: saved.usage?.output ?? 0, cacheRead: saved.usage?.cacheRead ?? 0, cacheWrite: saved.usage?.cacheWrite ?? 0 }
     this.stamp = saved.stamp ?? null
     Object.assign(this.claudeSession, { id: saved.claude.id, started: saved.claude.started })
     // Older files do not say: a started session is taken to hold everything.
@@ -297,7 +300,7 @@ export class TaskAgent implements AgentSession {
       const clean = (s: string, own = false) => redact(s, keys, { guess: !own })
       const messages = this.session.messages.map((m) => ({ ...m, content: clean(m.content, m.role === 'user'), ...(m.detail ? { detail: clean(m.detail) } : {}) }))
       const goal = { ...this.goal, text: clean(this.goal.text, true), checklist: this.goal.checklist.map((i) => ({ ...i, label: clean(i.label, true) })) }
-      saveThread(this.o.dataDir, { id: this.fileId, root: realpathSync(this.o.root), goal, messages, claude: { ...this.claudeSession, seen: this.claudeRows }, running: this.running, createdAt: this.createdAt, archived: this.archived, pinned: this.pinnedTask, outside: this.outside, ...(this.title ? { title: clean(this.title, true) } : {}) })
+      saveThread(this.o.dataDir, { id: this.fileId, root: realpathSync(this.o.root), goal, messages, claude: { ...this.claudeSession, seen: this.claudeRows }, running: this.running, createdAt: this.createdAt, archived: this.archived, pinned: this.pinnedTask, outside: this.outside, usage: this.spent, ...(this.title ? { title: clean(this.title, true) } : {}) })
       this.stamp = threadStamp(this.o.dataDir, this.fileId)
       this.unsaved = false
     } catch (e) {
@@ -383,8 +386,8 @@ export class TaskAgent implements AgentSession {
     deleteThread(this.o.dataDir, this.fileId)
   }
 
-  meta(): { title?: string; archived: boolean; pinned?: boolean } {
-    return { ...(this.title ? { title: this.title } : {}), archived: this.archived, ...(this.pinnedTask ? { pinned: true } : {}) }
+  meta(): { title?: string; archived: boolean; pinned?: boolean; usage: { input: number; output: number; cacheRead: number; cacheWrite: number } } {
+    return { usage: { ...this.spent }, ...(this.title ? { title: this.title } : {}), archived: this.archived, ...(this.pinnedTask ? { pinned: true } : {}) }
   }
 
   // An empty title takes the name away.
@@ -484,6 +487,7 @@ export class TaskAgent implements AgentSession {
         approve: (call, gone) => this.awaitApproval(call, gone),
         signal: this.stopper.signal,
         halt: () => { finished = false },
+        onUsage: (u) => this.spend(u),
       })
       // Words only: an image was never passed on this path, so it must not linger on a history entry either.
       this.history.push(...turn.map((m) => ({ role: m.role, content: textOf(m.content) })), { role: 'assistant', content: text })
@@ -514,7 +518,7 @@ export class TaskAgent implements AgentSession {
     let result: Awaited<ReturnType<typeof runAgent>>
     try {
       result = await runAgent({
-        chat: this.o.chat,
+        chat: this.counted,
         signal: stopper.signal,
         execute: async (call) => {
           // Here and not from the result, so a turn that fails later stays tainted.
@@ -594,6 +598,18 @@ export class TaskAgent implements AgentSession {
     return false
   }
 
+  private spend(u: { input: number; output: number; cacheRead: number; cacheWrite: number }): void {
+    for (const f of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) this.spent[f] += u[f]
+    this.keep()
+  }
+
+  // The chat function, adding what each reply reports to this task. A reply with no usage adds nothing.
+  private readonly counted: ChatFn = async (req) => {
+    const r = await this.o.chat(req)
+    if (r.usage) this.spend({ input: r.usage.input, output: r.usage.output, cacheRead: r.usage.cached ?? 0, cacheWrite: 0 })
+    return r
+  }
+
   // Fan-out for every provider (ADR-137): each task is its own loop over the same chat function, with read-only
   // tools, the same Stop, and the spawn/parent/done rows Parallel execution already draws for Claude's subagents.
   private async runSubagents(call: ProviderCall, signal: AbortSignal): Promise<string> {
@@ -620,7 +636,7 @@ export class TaskAgent implements AgentSession {
     const uses = new Map<string, WireCall['function']>()
     try {
       const result = await runAgent({
-        chat: this.o.chat,
+        chat: this.counted,
         signal,
         messages: [{ role: 'system', content: SUBAGENT_SYSTEM }, { role: 'user', content: task.prompt }],
         maxSteps: SUBAGENT_STEPS,

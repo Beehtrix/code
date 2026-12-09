@@ -100,12 +100,14 @@ import {
   RocketLaunchIcon,
   QueueListIcon,
   XMarkIcon,
+  ChartBarIcon,
 } from '@heroicons/react/24/outline'
 import { useAgent, openApprovals, DEMO } from './agent'
 import { addFiles, imagesOf, withFiles, MESSAGE_LIMIT } from './attach'
 import { ModelPicker } from './ModelPicker'
 import { modelCommand, providerFor } from './models'
 import { SkillMenu } from './SkillPicker'
+import { UsagePage, fmtTokens } from './Usage'
 import { RepeatHint, ScheduleDialog, ScheduledPage, useRepeat, useRoutines } from './Scheduled'
 import { createKeyScreen } from '../web/key-screen.js'
 import { call } from '../web/api.js'
@@ -181,7 +183,7 @@ function TaskItem({ task, picked, menu, onPick, onRename, onMenu }) {
   )
 }
 
-function Rail({ agent, onNewTask, onOpenKey, onSkills, onScheduled, onLeavePage, onConvert, scheduled, routineCount, onRename, onDelete, handleRef }) {
+function Rail({ agent, onNewTask, onOpenKey, onSkills, onScheduled, onUsage, usagePage, onLeavePage, onConvert, scheduled, routineCount, onRename, onDelete, handleRef }) {
   const toast = useToast()
   const [archived, setArchived] = useState(false)
   const groups = groupByProject(agent.tasks.filter((t) => t.archived === archived).map((t) => ({ ...t, project: agent.rawTasks.find((r) => String(r.id) === t.id)?.project })), agent.status.project)
@@ -244,6 +246,7 @@ function Rail({ agent, onNewTask, onOpenKey, onSkills, onScheduled, onLeavePage,
         <SideNavItem label="Open Workspace" icon={FolderPlusIcon} href="#" onClick={(e) => { e.preventDefault(); toast({ body: 'Open Workspace is not available yet', uniqueID: 'ws' }) }} />
         <SideNavItem label="Skills" icon={WandIcon} href="#" onClick={(e) => { e.preventDefault(); onSkills() }} />
         <SideNavItem label="Scheduled" icon={CalendarIcon} href="#" isSelected={scheduled} endContent={routineCount > 0 ? <Text type="supporting" color="secondary">{routineCount}</Text> : undefined} onClick={(e) => { e.preventDefault(); onScheduled() }} />
+        <SideNavItem label="Usage" icon={ChartBarIcon} href="#" isSelected={usagePage} onClick={(e) => { e.preventDefault(); onUsage() }} />
       </SideNavSection>
       <SideNavSection title={archived ? 'Archived' : 'Tasks'} endContent={<Button label={archived ? 'Show current tasks' : 'Show archived tasks'} variant={archived ? 'secondary' : 'ghost'} size="sm" isIconOnly icon={<Icon icon={ArchiveBoxIcon} size="sm" />} onClick={() => setArchived((v) => !v)} />}>
         {groups.length === 0 && <Text type="supporting" color="secondary">{archived ? 'No archived tasks.' : 'No tasks yet. Start one with New Task.'}</Text>}
@@ -837,6 +840,8 @@ function EnvironmentPopover({ agent }) {
     { icon: HandRaisedIcon, label: `Mode: ${agent.mode === 'autopilot' ? 'Autopilot' : 'Co-pilot'}` },
   ]
   const tokens = agent.demo ? DEMO_CONTEXT.used : agent.goal?.tokens ?? null
+  const u = agent.active?.usage
+  const used = u && u.input + u.output > 0 ? u : null
   return (
     <>
       <Popover placement="bottom" alignment="end" width={340} label="Environment" content={
@@ -860,7 +865,7 @@ function EnvironmentPopover({ agent }) {
               </VStack>
             </>
           ) : (
-            <Text color="secondary">{tokens ? `${fmtK(tokens)} tokens used by this goal.` : 'Context usage is not reported for this agent.'}</Text>
+            <Text color="secondary">{used ? `This task: ${fmtTokens(used.input)} in / ${fmtTokens(used.output)} out, as the provider reported.` : tokens ? `${fmtK(tokens)} tokens used by this goal.` : 'No token usage reported for this task yet.'}</Text>
           )}
         </VStack>
       }>
@@ -1259,8 +1264,8 @@ export function App() {
   }, [agent.select, agent.stop, agent.active?.canStop, agent.lost])
 
   return (
-    <Card variant="transparent" padding={0} className="fl-window"><AppShell contentPadding={0} sideNav={<Rail agent={agent} handleRef={railRef} onNewTask={newTask} onOpenKey={() => setKeyOpen(true)} onSkills={() => setSkillsOpen(true)} onScheduled={() => { setPage('scheduled'); routines.load() }} onLeavePage={() => setPage(null)} onConvert={convert} scheduled={page === 'scheduled'} routineCount={routines.routines.length} onRename={(task) => !agent.demo && setRenaming(task)} onDelete={deleteTasks} />}>
-      {page === 'scheduled' ? <ScheduledPage routines={routines} onNew={() => setConverting({ name: '', prompt: '' })} onDelete={deleteRoutine} /> : (
+    <Card variant="transparent" padding={0} className="fl-window"><AppShell contentPadding={0} sideNav={<Rail agent={agent} handleRef={railRef} onNewTask={newTask} onOpenKey={() => setKeyOpen(true)} onSkills={() => setSkillsOpen(true)} onScheduled={() => { setPage('scheduled'); routines.load() }} onUsage={() => setPage('usage')} usagePage={page === 'usage'} onLeavePage={() => setPage(null)} onConvert={convert} scheduled={page === 'scheduled'} routineCount={routines.routines.length} onRename={(task) => !agent.demo && setRenaming(task)} onDelete={deleteTasks} />}>
+      {page === 'usage' ? <UsagePage /> : page === 'scheduled' ? <ScheduledPage routines={routines} onNew={() => setConverting({ name: '', prompt: '' })} onDelete={deleteRoutine} /> : (
       <HStack className={wide && previewOpen ? 'fl-main is-wide' : 'fl-main'} style={{ minWidth: 0, height: '100%' }}>
         <VStack className="fl-chat" style={{ flex: 1, minWidth: 0, height: '100%' }}>
         <Toolbar

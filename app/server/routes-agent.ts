@@ -36,7 +36,7 @@ export interface AgentSession {
   /** How hard the model should think, from now on. */
   setEffort?(effort: Effort): void
   /** The person's own name for the task, and whether they put it away. */
-  meta?(): { title?: string; archived: boolean; pinned?: boolean }
+  meta?(): { title?: string; archived: boolean; pinned?: boolean; usage?: { input: number; output: number; cacheRead: number; cacheWrite: number } }
   setMeta?(patch: { title?: string; archived?: boolean; pinned?: boolean }): void
   /** Deletes what was saved of the task. */
   remove?(): void

@@ -225,3 +225,10 @@ test('a stalled stream fails with a timeout error and no key', async () => {
   expect(e).toBeInstanceOf(InferenceError)
   expect(e.message).toBe('inference stream timed out')
 })
+
+test('usage is read only when both counts are valid; absent or garbage means none (ADR-145)', async () => {
+  const ask = (usage: unknown) => chat({ baseUrl: 'https://x', key: 'k-12345678', model: 'm', messages: [], fetch: fake(200, { choices: [{ message: { content: 'a' } }], usage }) })
+  expect((await ask({ prompt_tokens: 12, completion_tokens: 3, prompt_tokens_details: { cached_tokens: 4 } })).usage).toEqual({ input: 8, output: 3, cached: 4 })
+  expect((await ask({ prompt_tokens: 12, completion_tokens: 3 })).usage).toEqual({ input: 12, output: 3 })
+  for (const bad of [undefined, {}, { prompt_tokens: '12', completion_tokens: 3 }, { prompt_tokens: -1, completion_tokens: 3 }, { prompt_tokens: 1.5, completion_tokens: 3 }]) expect((await ask(bad)).usage).toBeUndefined()
+})

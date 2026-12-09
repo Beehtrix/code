@@ -15,6 +15,7 @@ import claudeLocal from '../connectors/claude-local.json'
 import { createAgentRoutes } from './routes-agent'
 import { enhancePrompt } from './enhance'
 import { createRoutines } from './routines'
+import { createUsage, keyAccount } from './usage'
 import { HIDDEN_REMOTE, listSkills, loadRemote, REMOTE_SOURCE, wantsRemote } from './skills'
 import { startTerminal } from './terminal'
 import { serveFile, staticFor } from './static'
@@ -96,12 +97,19 @@ export function start(port = 0, deps: Deps = {}) {
   const claudeOn = () => byFlag || approval.aiLogin.state() === 'on'
   const offered = (p: (typeof PRESETS)[number]) => !p.agent || claudeOn()
   const approvalsLink = `${approval.url}/#${approvalSecret}`
-  const chatFn: ChatFn = withTextTools(({ messages, tools }) => {
+  // Token usage per provider, account and model (ADR-145). Every call of a keyed provider is counted here.
+  const usage = createUsage(dataDir)
+  const counted = <T extends { model: string; usage?: { input: number; output: number; cached?: number } }>(p: { id: string; label: string; model: string }, key: string, r: T): T => {
+    const u = r.usage
+    usage.record({ provider: p.id, account: keyAccount(key, p.label), model: r.model || p.model, tokens: u ? { input: u.input, output: u.output, cacheRead: u.cached ?? 0, cacheWrite: 0 } : null })
+    return r
+  }
+  const chatFn: ChatFn = withTextTools(async ({ messages, tools }) => {
     const p = activeProvider()
     const key = loadKey(p.keyPath)
-    if (!key) return Promise.reject(Object.assign(new Error('no key'), { code: 'no-key' }))
-    if (!p.model) return Promise.reject(new Error('choose a model'))
-    return chat({ baseUrl: p.baseUrl, key, model: p.model, messages, tools, fetch: deps.fetch, maxTokens: MAX_TOKENS_CAP, timeoutMs: 180_000 })
+    if (!key) throw Object.assign(new Error('no key'), { code: 'no-key' })
+    if (!p.model) throw new Error('choose a model')
+    return counted(p, key, await chat({ baseUrl: p.baseUrl, key, model: p.model, messages, tools, fetch: deps.fetch, maxTokens: MAX_TOKENS_CAP, timeoutMs: 180_000 }))
   })
   // Claude (this computer) is not a chat backend: the person's own claude runs the whole turn (ADR-125).
   let started: ReturnType<typeof createClaudeAgent> | undefined
@@ -114,6 +122,7 @@ export function start(port = 0, deps: Deps = {}) {
     bin: deps.claude?.bin,
     timeoutMs: deps.claude?.timeoutMs,
     knownKeys: () => savedKeys(),
+    usage,
   }))
   // The project's own skills first, then the person's; ADR-129 only reads SKILL.md text from either.
   const skillsDir = deps.skillsDir ?? [join(deps.projectRoot ?? process.cwd(), '.claude', 'skills'), join(homedir(), '.claude', 'skills')]
@@ -207,6 +216,8 @@ export function start(port = 0, deps: Deps = {}) {
       if (routed) return routed
       const scheduled = await routines.handle(req)
       if (scheduled) return scheduled
+      const used = await usage.handle(req)
+      if (used) return used
       try {
         if (pathname === '/api/skills' && req.method === 'GET') {
           const own = listSkills(skillsDir).map((s) => ({ ...s, source: 'local' }))
@@ -286,7 +297,7 @@ export function start(port = 0, deps: Deps = {}) {
           if (!body) return json({ error: 'body must be a JSON object' }, 400)
           if (!Array.isArray(body.messages) || body.messages.length === 0) return json({ error: 'messages required' }, 400)
           if (!a.model) return json({ error: 'choose a model' }, 400)
-          const r = await chat({ baseUrl: a.baseUrl, key, model: a.model, messages: body.messages, maxTokens: body.maxTokens, fetch: deps.fetch })
+          const r = counted(a, key, await chat({ baseUrl: a.baseUrl, key, model: a.model, messages: body.messages, maxTokens: body.maxTokens, fetch: deps.fetch }))
           return json({ text: redact(r.text, key), model: r.model }) // text only: no tools run in M0
         }
         if (pathname === '/api/git') return handleGit(req, opts, { repo: deps.projectRoot ?? process.cwd() })
@@ -312,7 +323,7 @@ export function start(port = 0, deps: Deps = {}) {
     /** The link goes to the launcher's terminal only, like the approvals link. */
     terminal,
     /** Stops any claude process and shell this server started. */
-    shutdown: async () => { routines.stop(); terminal?.server.stop(true); await started?.shutdown() },
+    shutdown: async () => { routines.stop(); usage.flush(); terminal?.server.stop(true); await started?.shutdown() },
   }
 }
 
