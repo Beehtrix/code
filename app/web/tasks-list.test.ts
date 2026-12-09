@@ -273,6 +273,9 @@ describe('converting a task prefills the dialog', () => {
     const task = { title: 'PR check', goal: { text: 'goal words' } }
     expect(draftOf(task, [{ role: 'assistant', content: 'hi' }, { role: 'user', content: text }])).toEqual({ name: 'PR check', prompt: 'Check the open pull requests every morning' })
     expect(draftOf({ goal: { text } }, [])).toEqual({ name: 'Check the open pull requests every morning', prompt: 'Check the open pull requests every morning' })
+    // The title of an unnamed task is its goal text, so an attachment marker must not leak into the name.
+    expect(draftOf({ title: 'Fix the login bugAttached image: shot.png', goal: { text: 'Fix the login bug\n\nAttached image: shot.png' } }, []).name).toBe('Fix the login bug')
+    expect(draftOf({ title: 'Attached image: Screenshot 1.png', goal: { text: 'Attached image: Screenshot 1.png' } }, [])).toEqual({ name: '', prompt: '' })
   })
 })
 
