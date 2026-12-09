@@ -533,7 +533,7 @@ function Queue({ agent }) {
       <VStack gap={0} hAlign="stretch" role="list" aria-label="Queued messages">
         {items.map((m, i) => (
           <div role="listitem" key={m.key}>
-            <Item density="compact" label={m.words} labelLines={2} description={m.names.length ? `Attached: ${m.names.join(', ')}` : undefined} endContent={<IconButton label={`Remove queued message ${i + 1}`} variant="ghost" size="sm" icon={<Icon icon={XMarkIcon} size="sm" />} onClick={() => agent.removeQueued(agent.activeId, m.key)} />} />
+            <Item density="compact" label={m.words} labelLines={2} description={m.names.length ? `Attached: ${m.names.join(', ')}` : undefined} endContent={<HStack gap={1} vAlign="center">{agent.occupied && !agent.lost && <Button label="Send now" variant="secondary" size="sm" onClick={() => agent.sendNow(agent.activeId, m.key)} />}<IconButton label={`Remove queued message ${i + 1}`} variant="ghost" size="sm" icon={<Icon icon={XMarkIcon} size="sm" />} onClick={() => agent.removeQueued(agent.activeId, m.key)} /></HStack>} />
           </div>
         ))}
       </VStack>
