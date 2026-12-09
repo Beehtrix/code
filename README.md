@@ -352,6 +352,7 @@ Chat works. Tools run through a `<tool>` text protocol fallback, because current
 - [ADR-144](docs/adr/0144-scheduled-routines.md) Scheduled routines start a normal task on a timer (proposed)
 - [ADR-145](docs/adr/0145-token-usage-per-account.md) Token usage is counted per provider, account and model (proposed)
 - [ADR-146](docs/adr/0146-a-worktree-and-branch-for-each-task.md) A task can work in a git worktree and branch of its own (proposed)
+- [ADR-147](docs/adr/0147-prod-loc-cap-16250.md) The production line cap goes from 16000 to 16250 (proposed)
 
 </details>
 
