@@ -351,7 +351,7 @@ describe.skipIf(process.platform === 'win32')('routes changes', () => {
     // Stops on the conflict, so its exit code is not 0.
     Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'merge', 'other'], { cwd: repo })
     const a = app(repo)
-    expect((await a.list()).files.map((f: any) => `${f.path} ${f.status}`)).toEqual(['c.txt modified'])
+    expect((await a.list()).files.map((f: any) => `${f.path} ${f.status}`)).toEqual(['c.txt conflicted'])
     expect((await a.open('c.txt')).diff).toContain('+<<<<<<< HEAD')
 
     const elsewhere = temp('git-elsewhere-')

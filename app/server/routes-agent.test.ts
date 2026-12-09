@@ -319,6 +319,21 @@ describe('/api/undo', () => {
     expect(undoCalls).toEqual(['task-1'])
   })
 
+  test('POST names skipped files relative to the project, also inside the reason', async () => {
+    const root = '/work/proj'
+    const { call } = setup({
+      projectRoot: root,
+      undo: {
+        listChanges: (_d, task) => ({ task, files: [], added: 0, removed: 0 }),
+        undoTask: (_d, task) => ({ status: 'partial', summary: { task, files: [{ path: `${root}/g.txt`, added: 1, removed: 0 }], added: 1, removed: 0 }, skipped: [{ path: `${root}/g.txt`, reason: `${root}/g.txt changed since the write` }] }),
+      },
+    })
+    await call('/api/tasks', 'POST', { goal: goalBody })
+    const body = (await (await call('/api/undo', 'POST', { task: 'task-1' })).json()) as { summary: { files: { path: string }[] }; skipped: { path: string; reason: string }[] }
+    expect(body.summary.files[0]!.path).toBe('g.txt')
+    expect(body.skipped).toEqual([{ path: 'g.txt', reason: 'g.txt changed since the write' }])
+  })
+
   test('POST returns 409 with the refusal when undo is refused', async () => {
     const { call, setUndo } = setup()
     await call('/api/tasks', 'POST', { goal: goalBody })
