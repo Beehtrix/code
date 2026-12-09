@@ -4624,5 +4624,10 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-find { padding: 4px 12px; justify-content: flex-end; }
 ::highlight(fl-find) { background: rgba(255, 213, 0, 0.45); }
 ::highlight(fl-find-now) { background: rgba(255, 140, 0, 0.7); }
+/* Light text on those fills was 3.5:1; a thinner tint keeps 4.5:1 in the dark theme. */
+:root[data-astryx-scheme="dark"]::highlight(fl-find) { background: rgba(255, 213, 0, 0.3); }
+:root[data-astryx-scheme="dark"]::highlight(fl-find-now) { background: rgba(255, 140, 0, 0.5); }
 /* Read by screen readers only. */
 .fl-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* Narrow window (the Mac window may be 720 wide): the labels of Report a bug and Share leave the row to the icon, so the task title keeps room. */
+@media (max-width: 900px) { .fl-textbtn > span:first-child > span:nth-child(2) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
