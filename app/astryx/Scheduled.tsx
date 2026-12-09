@@ -142,7 +142,7 @@ function RoutineCard({ r, now, onRun, onToggle, onDelete }) {
         <Text type="supporting" color="secondary">{describeSchedule(r.schedule)} · {lastRunLabel(r.lastRun, now)} · {nextRunLabel(r, now)}</Text>
         {r.lastError && <Text type="supporting" color="error">Last run failed: {r.lastError}</Text>}
         <HStack gap={2} hAlign="end">
-          <Button label="Run now" size="sm" variant="secondary" isDisabled={r.running} onClick={() => onRun(r)} />
+          <Button label="Run now" size="sm" variant="secondary" isDisabled={r.running || r.active} onClick={() => onRun(r)} />
           <Button label="Delete" size="sm" variant="ghost" onClick={() => onDelete(r)} />
         </HStack>
       </VStack>

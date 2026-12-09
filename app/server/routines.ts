@@ -206,7 +206,11 @@ export function createRoutines(deps: RoutineDeps) {
         const made = read((await body(req)) ?? {})
         if (made instanceof Response) return made
         state.routines.push(made)
-        return saved(json(view(made), 201))
+        if (!save()) {
+          state.routines.pop()
+          return json({ error: 'Could not save routines: the folder is not writable.' }, 500)
+        }
+        return json(view(made), 201)
       }
       if (one![1] === 'dismiss' && !one![2]) {
         if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405)
