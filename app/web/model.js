@@ -173,7 +173,10 @@ export function toolCalls(items = [], fallback = 'Other') {
     return {
       key: it.key,
       ...(it.detail ? { data: stripAnsi(it.detail) } : {}),
-      ...(it.running ? { running: true, call: it.call, ...(it.about ? { about: it.about } : {}), ...(it.at ? { startedAt: it.at } : {}) } : {}),
+      ...(it.running ? { running: true, call: it.call, ...(it.at ? { startedAt: it.at } : {}) } : {}),
+      // What a command is for, and how long it took: only a command's own start and end are real times.
+      ...(it.about ? { about: it.about } : {}),
+      ...(it.call ? timed(it.at, it.endedAt) : {}),
       name: verb,
       target: files.length > 0 ? files.join(', ') : rest,
       status: failed || refused ? 'error' : 'complete',
@@ -396,6 +399,26 @@ export function stepGroups(calls) {
   return out
 }
 
+// The live chain of a working turn: one row for each action, in the order they ran. Only a run of `min` or more
+// finished neighbours of one kind, older than the last `keep` actions, folds under one row with a count. A failed,
+// refused or running action never folds, so a fold cannot hide what needs the person.
+export function chainRows(calls, keep = 6, min = 8) {
+  const cut = calls.length - keep
+  const out = []
+  calls.forEach((c, i) => {
+    const verb = c.name === 'Read' ? 'Explored' : c.name
+    const last = out.at(-1)
+    if (i >= cut || !folds(c)) out.push({ key: c.key, calls: [c] })
+    else if (last?.fold && last.verb === verb) last.calls.push(c)
+    else out.push({ key: c.key, fold: true, verb, calls: [c] })
+  })
+  return out.flatMap((r) => {
+    if (!r.fold) return [r]
+    if (r.calls.length < min) return r.calls.map((c) => ({ key: c.key, calls: [c] }))
+    return [{ ...r, summary: `${r.verb} ${stepGroups(r.calls)[0].summary}` }]
+  })
+}
+
 // Finished steps fold into one muted line. What the person should see stays out of it: a failed or refused call, one
 // still running, a skill that did not load, and a warning of the app's own (a tool line that names no tool).
 const TOOL_NAME = /^[a-z][a-z0-9]*(?:_+[A-Za-z0-9-]+)+$/
@@ -553,8 +576,8 @@ export function liveWork(rows = []) {
   let last
   let activeAt = 0
   const seen = (...times) => (activeAt = Math.max(activeAt, ...times.filter(Boolean)))
-  const finished = (name, failed, startedAt, endedAt) => {
-    if (endedAt && endedAt >= (last?.endedAt ?? 0)) last = { name, failed, endedAt, ...(startedAt ? timed(startedAt, endedAt) : {}) }
+  const finished = (name, failed, startedAt, endedAt, more = {}) => {
+    if (endedAt && endedAt >= (last?.endedAt ?? 0)) last = { name, failed, endedAt, ...more, ...(startedAt ? timed(startedAt, endedAt) : {}) }
   }
   for (const row of rows.slice(Math.max(0, rows.findLastIndex((r) => r.role === 'user')))) {
     seen(row.at, row.startedAt, row.endedAt)
@@ -567,7 +590,7 @@ export function liveWork(rows = []) {
       seen(it.at, it.endedAt)
       const { verb, rest, failed, refused } = toolLineView(it.text)
       if (it.running) running.push({ name: rest, startedAt: it.at, ...(it.about ? { about: it.about } : {}) })
-      else if (verb !== 'Allowed') finished(it.text.replace(/\s*Failed$/, ''), failed || refused, it.endedAt ? it.at : undefined, it.endedAt ?? it.at)
+      else if (verb !== 'Allowed') finished(it.text.replace(/\s*Failed$/, ''), failed || refused, it.endedAt ? it.at : undefined, it.endedAt ?? it.at, verb === 'Ran' ? { command: rest, ...(it.about ? { about: it.about } : {}) } : {})
     }
   }
   running.sort((a, b) => (a.startedAt ?? Infinity) - (b.startedAt ?? Infinity))

@@ -310,6 +310,7 @@ button.fl-mode-btn.fl-mode-autopilot * { color: #fbbf24 !important; }
 .fl-asked:hover .fl-actions, .fl-asked:focus-within .fl-actions { opacity: 1 !important; }
 .fl-line { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--color-text-secondary); }
 .fl-line b { color: var(--color-text-primary); font-weight: 600; flex: none; }
+.fl-summary .fl-line-text { white-space: normal; overflow-wrap: anywhere; }
 .fl-line-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .fl-nest { margin: 2px 0 6px 6px; padding-left: 14px; border-left: 1px solid var(--color-border); }
 /* A finished command's mark and name line up with the finished runs above and below it. */
@@ -318,7 +319,29 @@ button.fl-mode-btn.fl-mode-autopilot * { color: #fbbf24 !important; }
 .fl-agents-body { flex: 1; min-width: 0; }
 .fl-elapsed { flex: none; font-size: 12px; white-space: nowrap; }
 .fl-dots { display: inline-flex; gap: 3px; flex: none; }
-.fl-working { padding: 4px 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fl-working { padding: 4px 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+/* The chain: one row for each action. A mark, its words and time, and the raw command under it in mono, wrapped. */
+.fl-chain { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.fl-act-item { min-width: 0; }
+.fl-act-row { display: flex; align-items: flex-start; gap: 8px; min-width: 0; flex: 1; text-align: start; }
+.fl-act-mark { flex: none; display: inline-flex; align-items: center; height: 20px; }
+.fl-act-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.fl-act-body > .fl-line { align-items: baseline; flex-wrap: wrap; row-gap: 0; }
+.fl-act-label { min-width: 0; overflow-wrap: anywhere; flex: 0 1 auto; color: var(--color-text-primary); }
+.fl-act-body > .fl-line > .fl-took { margin-inline-start: auto; }
+.fl-plantag { padding: 0 6px; border: 1px solid var(--color-border); border-radius: 8px; }
+.fl-cmd { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; min-width: 0; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--color-text-secondary); overflow-wrap: anywhere; white-space: pre-wrap; }
+/* Now: the action running, on the theme's subtle surface (never an accent fill, which reads as a text selection). */
+.fl-now { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--color-border); background: color-mix(in srgb, var(--color-text-primary) 6%, transparent); min-width: 0;
+  /* Secondary text on the lifted fill would fall under 4.5:1 in the dark theme, so it is lifted with it. */
+  --color-text-secondary: color-mix(in srgb, var(--color-text-primary) 74%, var(--color-background-surface)); }
+.fl-now .fl-line { font-size: 13px; }
+.fl-now-tag { flex: none; font-size: 11px; font-weight: 600 !important; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-text-secondary) !important; }
+.fl-now-meta { padding-inline-start: 24px; font-size: 12px; }
+.fl-quiet { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 12px; overflow-wrap: anywhere; white-space: normal; }
+.fl-quiet .fl-elapsed { white-space: normal; }
+.fl-quiet-last { align-items: flex-start; flex-wrap: wrap; row-gap: 0; }
+.fl-todo-n { margin-inline-start: auto; }
 
 /* The plan: one row per step, an icon then its words. */
 .fl-todo { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; }
@@ -427,3 +450,5 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 @media (max-width: 900px) { .fl-textbtn > span:first-child > span:nth-child(2) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
 .fl-prettify-status { min-height: 0; padding: 0 var(--space-2, 8px); font-size: 12px; color: var(--text-secondary, inherit); }
 .fl-prettify-status:empty { display: none; }
+
+.fl-now-more { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }

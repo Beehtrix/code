@@ -200,7 +200,7 @@ describe.skipIf(!posix)('a coding turn', () => {
     writeFileSync(at('a.txt'), 'blue')
     const a = app()
     const id = await a.task()
-    const turn = a.send(id, [{ tool: 'Write', input: { file_path: at('a.txt'), content: 'red' } }, { tool: 'Bash', input: { command: 'touch no.txt' } }])
+    const turn = a.send(id, [{ tool: 'Write', input: { file_path: at('a.txt'), content: 'red' } }, { tool: 'Bash', input: { command: 'touch no.txt', description: 'Make the marker file' } }])
     await a.decide(await a.nextCard(), '/deny')
     await a.decide(await a.nextCard(), '/deny')
     expect((await turn).status).toBe(201)
@@ -208,6 +208,8 @@ describe.skipIf(!posix)('a coding turn', () => {
     expect(existsSync(at('no.txt'))).toBe(false)
     const lines = (await a.transcript(id)).filter((m) => m.role === 'tool').map((m) => m.content)
     expect(lines).toEqual([expect.stringMatching(/^Not done: Write a\.txt \(.*did not approve/), expect.stringMatching(/^Not done: Bash touch no\.txt \(/)])
+    // The refused command keeps what it was for, so the thread can say it in words.
+    expect((await a.transcript(id)).find((m) => m.content.startsWith('Not done: Bash'))?.about).toBe('Make the marker file')
   })
 
   test('autopilot: the same command line, no card, logged as auto, undoable; switching back asks again', async () => {

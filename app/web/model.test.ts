@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, stepSummary, ago, plainText } from './model.js'
+import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, chainRows, stepSummary, ago, plainText } from './model.js'
 
 describe('truncate and plural', () => {
   test('cuts with an ellipsis only when longer than max', () => {
@@ -613,4 +613,53 @@ describe('changed-files open state', () => {
     expect(m.size).toBe(0)
     expect(readOpen('t1', { getItem: () => '{bad' })).toEqual({})
   })
+})
+
+test('the live chain: one row per action in order; only a long old run of one kind folds, never a failure', () => {
+  const ran = (i: number, text = `Ran echo ${i}`) => ({ key: `m-${i}`, text, call: `c${i}`, at: 1000 * i, endedAt: 1000 * i + 500, about: `Print ${i}` })
+  const calls = toolCalls(Array.from({ length: 20 }, (_, i) => ran(i)))
+  expect(calls[3]).toMatchObject({ about: 'Print 3', startedAt: 3000, ms: 500 })
+  const rows = chainRows(calls) as any[]
+  // 14 old finished commands fold under one count; the last 6 keep their own rows.
+  expect(rows.map((r) => r.calls.length)).toEqual([14, 1, 1, 1, 1, 1, 1])
+  expect(rows[0]).toMatchObject({ fold: true, summary: 'Ran 14 commands' })
+  const broken = toolCalls([...Array.from({ length: 20 }, (_, i) => ran(i)), { key: 'm-x', text: 'Ran bad Failed', call: 'cx' }]).map((c, i) => (i === 9 ? { ...c, status: 'error' } : c))
+  const split = chainRows(broken) as any[]
+  expect(split.some((r) => r.fold && r.calls.some((c: any) => c.status === 'error'))).toBe(false)
+  expect(split.find((r) => r.calls[0].key === broken[9].key).fold).toBeUndefined()
+  // A short run stays as rows, and a running action is never folded.
+  expect((chainRows(calls.slice(0, 9)) as any[]).every((r) => !r.fold)).toBe(true)
+})
+
+test('the last finished command keeps what it was for and its raw line', () => {
+  const rows = transcriptRows([
+    { role: 'user', content: 'go', at: 1 },
+    { role: 'tool', content: 'Ran sed -i x', call: 'a', about: 'Edit the seed', detail: 'ok', at: 10, endedAt: 4000 },
+  ])
+  expect(liveWork(rows).last).toMatchObject({ command: 'sed -i x', about: 'Edit the seed', ms: 3990 })
+})
+
+test('the chain at scale and on old threads: 500 actions fold or list in linear time, and no field is required', () => {
+  const same = toolCalls(Array.from({ length: 500 }, (_, i) => ({ key: `m-${i}`, text: `Ran echo ${i}`, call: `c${i}` })))
+  const start = performance.now()
+  const rows = chainRows(same) as any[]
+  expect(rows.map((r) => r.calls.length)).toEqual([494, 1, 1, 1, 1, 1, 1])
+  // Alternating kinds never fold: every action keeps its own row, in order.
+  const mixed = toolCalls(Array.from({ length: 500 }, (_, i) => ({ key: `m-${i}`, text: i % 2 ? `Ran echo ${i}` : `Read /a/${i}`, call: `c${i}` })))
+  const flat = chainRows(mixed) as any[]
+  expect(flat.map((r) => r.calls[0].key)).toEqual(mixed.map((c) => c.key))
+  expect(performance.now() - start).toBeLessThan(200)
+  // An old saved call has no `about` and no end time: it is still a plain row with no made-up time.
+  expect(same[0].about).toBeUndefined()
+  expect(same[0].ms).toBeUndefined()
+  expect(chainRows([])).toEqual([])
+})
+
+test('every command that runs side by side is listed, longest first', () => {
+  const rows = transcriptRows([
+    { role: 'user', content: 'go', at: 1 },
+    { role: 'tool', content: 'Ran sleep 2', call: 'b', about: 'Second', running: true, at: 20 },
+    { role: 'tool', content: 'Ran sleep 1', call: 'a', about: 'First', running: true, at: 10 },
+  ])
+  expect(liveWork(rows).running.map((r: any) => r.about)).toEqual(['First', 'Second'])
 })

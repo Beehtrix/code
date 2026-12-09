@@ -462,7 +462,9 @@ export function createClaudeAgent(o: ClaudeOpts) {
           // Command output and error text only: file contents are not copied into the transcript.
           const printed = use?.name === 'Bash' || !ran ? clean(resultText(block.content)).slice(0, 8000) : ''
           if (!use || use.name === 'EndConversation') continue
-          const row = { content: clean(toolLine(use.name, use.input, o.root, refused)) + failed, ...(parent ? { parent } : {}) }
+          // A command that was refused keeps what it was for, so the row says it in plain words.
+          const about = refused !== undefined && use.name === 'Bash' ? clean(String((use.input as { description?: unknown })?.description ?? '')).slice(0, 200) : ''
+          const row = { content: clean(toolLine(use.name, use.input, o.root, refused)) + failed, ...(about ? { about } : {}), ...(parent ? { parent } : {}) }
           if (commands.has(id)) ended(id, { ...row, detail: printed })
           else t.say({ role: 'tool', ...row, ...(printed ? { detail: printed } : {}) })
         }
