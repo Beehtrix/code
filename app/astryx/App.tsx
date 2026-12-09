@@ -121,7 +121,7 @@ import { createPrettify } from '../web/prettify.js'
 import { describeError } from '../web/dom.js'
 import { escAction, overlayOpen, wireZoom } from '../web/keyboard-wire.js'
 import { mergeDraft } from '../web/task-start.js'
-import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, toolCalls, turns, pickRows, readOpen, writeOpen } from '../web/model.js'
+import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, toolCalls, turns, pickRows, readOpen, writeOpen, readableTitle } from '../web/model.js'
 import { Collapsible } from '@astryxdesign/core/Collapsible'
 import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took, usePlanLinks } from './Steps'
 import { useOfferParallel, Working } from './Live'
@@ -1455,7 +1455,7 @@ export function App() {
           dividers={['bottom']}
           startContent={
             <HStack gap={2} vAlign="center" className="fl-topleft">
-              <Text as="h1" type="label" weight="semibold" className="fl-title">{agent.active ? agent.active.title || 'Untitled task' : 'No task selected'}</Text>
+              <Text as="h1" type="label" weight="semibold" className="fl-title" title={agent.active?.title || undefined}>{agent.active ? readableTitle(agent.active.title) || 'Untitled task' : 'No task selected'}</Text>
               <DropdownMenu
                 button={{ label: 'Task actions', variant: 'ghost', size: 'sm', isIconOnly: true, icon: <Icon icon={ChevronDownIcon} size="sm" /> }}
                 items={[

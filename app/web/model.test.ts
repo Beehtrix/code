@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, chainRows, stepSummary, ago, plainText } from './model.js'
+import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, chainRows, stepSummary, ago, plainText, readableTitle } from './model.js'
 
 describe('truncate and plural', () => {
   test('cuts with an ellipsis only when longer than max', () => {
@@ -662,4 +662,15 @@ test('every command that runs side by side is listed, longest first', () => {
     { role: 'tool', content: 'Ran sleep 1', call: 'a', about: 'First', running: true, at: 10 },
   ])
   expect(liveWork(rows).running.map((r: any) => r.about)).toEqual(['First', 'Second'])
+})
+
+describe('readableTitle', () => {
+  test('cuts at a word, first sentence, no attachments', () => {
+    const long = 'write adr for this maybe export to ship repo, or like keep it here in the code repo for now'
+    expect(readableTitle(long)).toBe('write adr for this maybe export to ship repo, or like keep…')
+    expect(readableTitle('Fix the login. Then also update every doc we have in the whole repo please')).toBe('Fix the login.')
+    expect(readableTitle('short one')).toBe('short one')
+    expect(readableTitle('line one\nline two')).toBe('line one')
+    expect(readableTitle('Do it\n\nAttached file: a.txt\nx')).toBe('Do it')
+  })
 })
