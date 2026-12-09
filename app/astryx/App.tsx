@@ -527,6 +527,12 @@ function Thread({ agent, onOpen, onPaste }) {
     if (row.kind === 'agents') return <Agents key={row.key} agents={row.agents} {...on} live={live} alive={alive} run={run} />
     if (row.kind === 'tools') return <div key={row.key}><Steps calls={row.calls} {...on} live={live} busy={working} stepOf={links.stepOf} /></div>
     if (row.role === 'notice') return <ChatSystemMessage key={row.key}>{row.text}</ChatSystemMessage>
+    if (row.role === 'assistant' && /^Interrupted: /.test(row.text)) {
+      // A closed-app notice is a system line, not the assistant's words; once the task runs again it no longer holds.
+      const latest = all.at(-1)?.answer.includes(row)
+      if (latest && busy) return null
+      return <ChatSystemMessage key={row.key} className={`s20-interrupted-notice${latest ? '' : ' s20-interrupted-resolved'}`}><Icon icon={BoltIcon} size="sm" /> {row.text}{latest ? '' : ' Resumed since.'}</ChatSystemMessage>
+    }
     if (row.role === 'user') {
       return (
         <ChatMessage key={row.key} sender="user" className="fl-asked" data-call={row.key} metadata={actions(row, row.text, { running })}>
