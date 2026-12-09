@@ -95,7 +95,7 @@ A task keeps the provider and model it had at its first message; switching the a
 
 ### Undo scope
 
-Undo covers file writes that the journal recorded for a task. It does not reverse shell commands, web fetches, or changes made outside the agent. It refuses with `409` when it cannot restore cleanly.
+Undo covers file writes that the journal recorded for a task. It does not reverse shell commands, web fetches, or changes made outside the agent. A file edited by hand since the write is skipped and listed with the reason, and the other files are still restored (`partial`, HTTP 200). When no file can be restored it refuses with `409` and the same list.
 
 ### Git
 

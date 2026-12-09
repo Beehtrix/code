@@ -368,8 +368,10 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
         return json({ status: 'refused', reason: 'This task is still working. Press Stop first.', summary: deps.undo.listChanges(deps.journalDir, body.task) }, 409)
       }
       const result = deps.undo.undoTask(deps.journalDir, body.task)
-      if (result.status === 'undone') task.session.undone?.(relative(result.summary).files.map((f) => f.path))
-      return json(result, result.status === 'undone' ? 200 : 409)
+      const skipped = result.status === 'undone' ? [] : (result.skipped ?? [])
+      const left = new Set(skipped.map((k) => k.path))
+      if (result.status !== 'refused') task.session.undone?.(result.summary.files.filter((f) => !left.has(f.path)).map((f) => relative({ ...result.summary, files: [f] }).files[0].path))
+      return json(result, result.status === 'refused' ? 409 : 200)
     }
     return notAllowed()
   }

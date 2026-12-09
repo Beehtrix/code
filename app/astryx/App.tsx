@@ -557,7 +557,7 @@ function Thread({ agent, onOpen, onPaste }) {
           <Checklist items={agent.goal.checklist} busy={busy} />
         </Card>
       )}
-      {agent.undo && <ChatSystemMessage>{agent.undo.title}{agent.undo.reason ? `: ${agent.undo.reason}` : ''}</ChatSystemMessage>}
+      {agent.undo && <ChatSystemMessage>{agent.undo.title}{agent.undo.reason ? `: ${agent.undo.reason}` : ''}{(agent.undo.skipped ?? []).slice(0, 20).map((k) => ` ${k.path} (${k.reason}).`)}</ChatSystemMessage>}
       {waiting ? (
         <VStack gap={1} hAlign="stretch">
           <ChatSystemMessage>Waiting for you: {waiting.title} Decide on the approvals page {openApprovals ? '(⇧⌘A).' : '(link in your terminal).'}</ChatSystemMessage>
