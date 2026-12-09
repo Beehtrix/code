@@ -4474,8 +4474,7 @@ nav[aria-label="Side navigation"] p, nav[aria-label="Side navigation"] .astryx-t
 .fl-mic-wrap, .astryx-chat-composer button[aria-label="Lower effort"], .astryx-chat-composer button[aria-label="Raise effort"] { display: none; }
 /* A narrow composer, as at 960px with the panel open: the right-hand controls take a line of their own rather than
    squeeze +, Skills and Mode to nothing under the spinner. Astryx names no class for the footer or its two halves. */
-.astryx-chat-composer div:has(> div > .fl-plus-btn) { flex-wrap: nowrap; row-gap: 4px; gap: 4px; }
-@media (max-width: 760px) { .astryx-chat-composer div:has(> div > .fl-plus-btn) { flex-wrap: wrap; } }
+.astryx-chat-composer div:has(> div > .fl-plus-btn) { flex-wrap: wrap; row-gap: 4px; column-gap: 4px; }
 .astryx-chat-composer div:has(> div > .fl-plus-btn) > div:last-child { margin-inline-start: auto; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
 
 /* Mode picker (ADR-126). Autopilot is warm wherever it shows, so it is never on unnoticed. */
@@ -4718,3 +4717,6 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-thumb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
 .fl-sent-images { margin-top: 8px; }
 .fl-attach-note { display: block; }
+
+/* Astryx lets the message list hang 40px under the composer; the composer here is opaque, so the last row (Now, Working, the plan) was cut off. */
+.astryx-chat-layout .astryx-chat-message-list { margin-bottom: 0 !important; }
