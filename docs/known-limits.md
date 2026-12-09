@@ -65,7 +65,7 @@ A turn stops after 6 model steps by default (`app/server/agent-runtime.ts`, `max
 
 ### Output size
 
-Tool output is truncated to a byte cap. `run_command` keeps up to 1 MB per stream. `web_fetch` defaults to 512 KB.
+Tool output is truncated to a byte cap. `run_command` keeps up to 1 MB per stream. It stops after 120 seconds (the whole process group), and git, gh and ssh get no terminal prompt, so a missing sign-in fails at once instead of hanging. `web_fetch` defaults to 512 KB.
 
 ### Skills, MCP, subagents, hooks
 
@@ -78,7 +78,7 @@ Two modes. **Co-pilot** (the default) shows an approval card for every change an
 In Autopilot:
 
 - **A shell command is not sandboxed and nobody reads it first.** It can read and send anything your account can: keys, other projects, the network. This holds for Claude's `Bash` above all, and for `run_command`. Text in a file or a web page can talk the model into it.
-- **Another folder still asks** (ADR-135). After you allow it, changes there run without asking too.
+- **Another folder still asks** (ADR-135), and so does everything after it: once another folder, a web page or a skill from outside entered the task, Autopilot stops answering for you in that task and every change and command shows a card.
 - **Refusals cover the file tools, not commands.** A command can write outside the project, into `.git` or `.claude`, or read secret files.
 - **Build files are not special.** `package.json`, a `Makefile` or a script can be changed, and run later by you.
 - **Only file edits can be undone**, and the decision log shows what ran (`auto: true`) only if no command altered the log.

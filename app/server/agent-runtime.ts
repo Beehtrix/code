@@ -770,7 +770,7 @@ export class TaskAgent implements AgentSession {
   private async awaitApproval(call: ProviderCall, gone?: AbortSignal): Promise<boolean | 'auto' | { note: string }> {
     // A tool of the person's own MCP server, or another folder, brings in content from outside the project.
     if (call.name.startsWith('mcp__') || call.name === 'add_folder') this.outside = true
-    if (this.session.mode === 'autopilot' && call.name !== 'web_fetch' && call.name !== 'add_folder' && call.name !== 'workflow' && !isConnector(call.name) && !call.name.startsWith('mcp__') && !this.session.messages.some(fromRemote) && this.o.approvals.autopilot?.() === 'on') {
+    if (this.session.mode === 'autopilot' && call.name !== 'web_fetch' && call.name !== 'add_folder' && call.name !== 'workflow' && !isConnector(call.name) && !call.name.startsWith('mcp__') && !this.outside && !this.session.messages.some(fromRemote) && this.o.approvals.autopilot?.() === 'on') {
       return gone?.aborted ? false : 'auto'
     }
     // The card shows at most CARD_MAX_CHARS of a string, so a call with a longer one could be approved partly unseen.
