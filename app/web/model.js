@@ -204,7 +204,7 @@ export function shellLines(markdown = '') {
 
 // Cheap keys for skipping re-renders: equal keys mean the rendered DOM would be identical.
 export function taskListKey(tasks = [], activeId = null) {
-  return JSON.stringify(sidebarTasks(tasks, activeId).map((t) => [t.id, t.title, t.state, t.active]))
+  return JSON.stringify(sidebarTasks(tasks, activeId).map((t) => [t.id, t.title, t.state, t.active, t.pr]))
 }
 
 export function transcriptKey(messages = []) {

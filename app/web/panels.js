@@ -128,7 +128,7 @@ function projectName(task) {
 
 function prBadge(pr) {
   const label = `${pr.count} linked pull request${pr.count === 1 ? '' : 's'}${pr.state === 'linked' ? '' : `, ${pr.state}`}`
-  return el('span', { class: `task-pr pr-${pr.state}`, title: label, role: 'img', 'aria-label': label }, icon('git-branch', 'icon task-pr-icon'))
+  return el('span', { class: `task-pr pr-${pr.state}`, title: label, role: 'img', 'aria-label': label }, icon('git-pull-request', 'icon task-pr-icon'))
 }
 
 function taskRow(t) {
