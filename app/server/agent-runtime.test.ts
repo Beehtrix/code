@@ -694,6 +694,23 @@ test('a pin is on disk across a restart, and a fork takes the thread up to one m
 })
 
 describe('pasted images (ADR-141)', () => {
+  test('an external run gets the images of the turn beside its words, and the history keeps words only', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'agent-rt-ext-root-'))
+    const data = mkdtempSync(join(tmpdir(), 'agent-rt-ext-data-'))
+    const seen: { prompt: string; images?: readonly { name: string }[] }[] = []
+    const agent = new TaskAgent(
+      { chat: async () => says('unused'), external: () => async (turn) => (seen.push({ prompt: turn.prompt, images: turn.images }), 'ok'), root, dataDir: data, approvals: { open: () => 'appr', status: () => 'pending' }, pollMs: 1 },
+      'task-ext-img',
+      'ask',
+    )
+    agent.append({ role: 'user', content: 'what is wrong here?\n\nAttached image: shot.png', images: [{ name: 'shot.png', mediaType: 'image/png', base64: 'aGVsbG8=' }] })
+    await agent.run()
+    expect(seen[0]!.prompt).toBe('what is wrong here?\n\nAttached image: shot.png')
+    expect(seen[0]!.images?.map((i) => i.name)).toEqual(['shot.png'])
+    expect(JSON.stringify(agent.messages)).not.toContain('aGVsbG8=')
+    rmSync(root, { recursive: true, force: true })
+    rmSync(data, { recursive: true, force: true })
+  })
   test('reach the model as an image part, and stay out of the transcript row', async () => {
     const root = mkdtempSync(join(tmpdir(), 'agent-rt-img-root-'))
     const data = mkdtempSync(join(tmpdir(), 'agent-rt-img-data-'))

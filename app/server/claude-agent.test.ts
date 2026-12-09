@@ -196,6 +196,31 @@ describe.skipIf(!posix)('a coding turn', () => {
     expect(main.args.at(-2)).toBe('--session-id')
   })
 
+  test('pasted images reach Claude Code as image blocks on stdin, later turns send none, an old program gets a truthful note (ADR-141)', async () => {
+    const a = app()
+    const id = await a.task()
+    const png = [{ name: 'shot.png', mediaType: 'image/png', base64: 'aGVsbG8=' }]
+    const withImage = (steps: Step[]) => a.api(`/api/tasks/${id}/messages`, 'POST', { content: JSON.stringify({ steps }), images: png })
+    expect((await withImage([{ text: 'saw it' }])).status).toBe(201)
+    const main = jsonl('calls.jsonl').at(-1)
+    expect(main.args).toEqual(expect.arrayContaining(['--input-format', 'stream-json']))
+    expect(main.images).toEqual([{ type: 'image/png', data: 'aGVsbG8=' }])
+    expect(main.prompt).not.toContain('not passed')
+    // The preflight is plain text and carries no image.
+    expect(jsonl('calls.jsonl').find((c) => c.prompt === 'preflight').args).not.toContain('--input-format')
+    // The next turn is plain text; Claude Code keeps the pixels in its own session.
+    await a.send(id, [{ text: 'again' }])
+    expect(jsonl('calls.jsonl').at(-1).args).not.toContain('--input-format')
+    // The thread holds the words, never the bytes.
+    expect(JSON.stringify(await a.transcript(id))).not.toContain('aGVsbG8=')
+    // A program older than 2.1.332 cannot take the line: it gets the words and is told.
+    configure({ version: '2.1.331' })
+    const old = await a.task()
+    await a.api(`/api/tasks/${old}/messages`, 'POST', { content: JSON.stringify({ steps: [{ text: 'old' }] }), images: png })
+    const last = jsonl('calls.jsonl').at(-1)
+    expect(last.args).not.toContain('--input-format')
+    expect(last.prompt).toContain('[1 attached image not passed to this model]')
+  })
   test('a denied card changes nothing', async () => {
     writeFileSync(at('a.txt'), 'blue')
     const a = app()

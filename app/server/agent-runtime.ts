@@ -494,15 +494,9 @@ export class TaskAgent implements AgentSession {
       const text = await external({
         taskId: this.id,
         session: this.claudeSession,
-        // Claude Code gets no images from here; say so rather than let the text promise one (ADR-141).
-        prompt: [
-          ...this.earlier(),
-          ...note,
-          ...turn.map((m) => {
-            const images = m.images?.length ?? 0
-            return images ? `${textOf(m.content)}\n\n[${images} attached image${images === 1 ? '' : 's'} not passed to this model]` : textOf(m.content)
-          }),
-        ].join('\n\n'),
+        // The words already name each image ("Attached image: name"); claude-agent sends the pixels, or says it could not (ADR-141).
+        prompt: [...this.earlier(), ...note, ...turn.map((m) => textOf(m.content))].join('\n\n'),
+        images: turn.flatMap((m) => m.images ?? []),
         mode: this.session.mode,
         effort: this.effort,
         folders: this.folders,
@@ -517,7 +511,7 @@ export class TaskAgent implements AgentSession {
         halt: () => { finished = false },
         onUsage: (u) => this.spend(u),
       })
-      // Words only: an image was never passed on this path, so it must not linger on a history entry either.
+      // Words only: Claude Code keeps the pixels in its own session, so the bytes must not linger on a history entry.
       this.history.push(...turn.map((m) => ({ role: m.role, content: textOf(m.content) })), { role: 'assistant', content: text })
       this.claudeSeen = this.history.length
       this.claudeRows = this.session.messages.length

@@ -1,6 +1,6 @@
 # ADR-141: A pasted screenshot reaches a vision model as an image
 
-**Status:** Proposed
+**Status:** Proposed (item 6 amended 2026-12-09)
 **Date:** 2026-12-08
 
 ## Context
@@ -27,8 +27,12 @@ them.
    because of bytes it does not send as text.
 5. A model without vision answers with the provider's own error. The composer's text says the image is attached; a
    text-only model may describe or ignore it.
-6. Claude (this computer) receives the words and a note that images were attached and not passed to it: its session
-   is a prompt string, and it cannot be handed image bytes this way.
+6. Claude (this computer) receives the pixels. On a turn with images, and Claude Code 2.1.332 or later, the command
+   line gains `--input-format stream-json` and stdin is one JSON user line: the text, then one base64 `image` block per
+   image (same caps as item 1). Claude Code keeps the blocks in its own session transcript, so a later text-only turn
+   resumed with `--resume` still sees them and Flisk Code sends nothing again. The preflight and the folder follow-up
+   stay plain text. An older Claude Code gets the words plus "[N attached images not passed to this model]". Checked
+   with the real program: a PNG with a word drawn in it was read back, on the same turn and on a resumed one.
 
 ## Consequences
 
@@ -42,8 +46,9 @@ them.
 
 ## Alternatives considered
 
-- **Save the image into the project and give the model a path.** No model reads a path; only tools could, and none
-  reads pixels.
+- **Save the image into the project and give the model a path.** For a direct provider no model reads a path. For
+  Claude Code the Read tool does show pixels, but it needs a folder the approval hook must open, a cleanup, and a
+  tool call per image; stdin blocks need none of that (item 6).
 - **Downscale every screenshot first.** Helps the body limit on flisk-inference but cannot get under 64 KB; still
   needs the vision path.
 - **Text extraction (OCR) in the app.** A whole dependency and it loses layout, which is the point of a screenshot.

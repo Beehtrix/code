@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { attribution, COMMIT_LINE, EMOJI, GENERATED_LINE, LINK, checkInit, claudeArgs, claudeEnv, decide, DENY_RULES, hookSettings, readDefinition, toolLine, versionAtLeast, type Where, mcpEntry } from './claude-code'
+import { attribution, COMMIT_LINE, EMOJI, GENERATED_LINE, LINK, checkInit, claudeArgs, claudeEnv, decide, DENY_RULES, hookSettings, readDefinition, toolLine, versionAtLeast, type Where, mcpEntry, userLine, imagesSupported } from './claude-code'
 import { NO_PROMPT } from './command'
 import { beginWrite, heldWrites, recover, settleWrite } from './journal'
 import { isSecretPath } from './paths'
@@ -54,6 +54,23 @@ describe('what runs', () => {
       expect(h.url).toStartWith('http://127.0.0.1:1234/')
     }
     expect(JSON.stringify(hooks)).not.toMatch(/Bearer (?!\$FLISK_HOOK_TOKEN)/)
+  })
+  test('stream-json input only when asked, and the user line holds the words and capped base64 image blocks (ADR-141)', () => {
+    const base = { model: 'haiku', settingsPath: 's', sessionId: 'i', resume: false }
+    expect(claudeArgs(base)).not.toContain('--input-format')
+    const args = claudeArgs({ ...base, json: true })
+    expect(args.slice(args.indexOf('--input-format'), args.indexOf('--input-format') + 2)).toEqual(['--input-format', 'stream-json'])
+    const img = (mediaType: string) => ({ mediaType, base64: 'aGk=' })
+    const line = userLine('look', [img('image/png'), img('image/svg+xml'), ...Array.from({ length: 5 }, () => img('image/gif'))])
+    expect(line.endsWith('\n')).toBe(true)
+    const m = JSON.parse(line)
+    expect(m.type).toBe('user')
+    expect(m.message.content[0]).toEqual({ type: 'text', text: 'look' })
+    expect(m.message.content.slice(1)).toHaveLength(4)
+    expect(m.message.content[1]).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'aGk=' } })
+    expect(imagesSupported('2.1.332')).toBe(true)
+    expect(imagesSupported('2.1.331')).toBe(false)
+    expect(imagesSupported(undefined)).toBe(false)
   })
   test('commits and pull requests are labelled Flisk Code', () => {
     expect(hookSettings(1).attribution).toEqual({ commit: '🩷 Made with Flisk Code: https://github.com/flisk-sh/code\n\nCo-Authored-By: Flisk Code <noreply@flisk.si>', pr: '🩷 Generated with [Flisk Code](https://github.com/flisk-sh/code)' })
@@ -232,6 +249,7 @@ test('the three footers and the constants', () => {
   // Pull requests, issues and comments all end with the generated line.
   for (const cmd of ['gh pr create', 'gh issue create', 'gh issue comment', 'gh pr comment', 'gh pr review']) expect(said).toContain(cmd)
   expect(said).toContain(`: ${GENERATED_LINE}`)
+})
 
 describe('a read-only Bash line runs without a card (docs/known-limits.md)', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-ro-')))
