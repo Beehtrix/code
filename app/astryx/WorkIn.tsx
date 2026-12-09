@@ -5,6 +5,7 @@ import { Badge } from '@astryxdesign/core/Badge'
 import { Button } from '@astryxdesign/core/Button'
 import { DropdownMenu } from '@astryxdesign/core/DropdownMenu'
 import { Icon } from '@astryxdesign/core/Icon'
+import { Tooltip } from '@astryxdesign/core/Tooltip'
 import { FolderIcon } from '@heroicons/react/24/outline'
 import { BranchGlyph } from './Actions'
 
@@ -15,6 +16,7 @@ export const WorktreeGlyph = (props) => (
   </svg>
 )
 
+const SHORT = { worktree: 'Worktree', folder: 'This folder' }
 const CHOICES = [['worktree', 'New worktree', 'Its own folder and branch, cut from the default branch. Your checkout is not touched.'], ['folder', 'This folder', 'The project folder and the branch checked out in it.']]
 
 /** Shown on a new task, in a git project only. */
@@ -22,10 +24,12 @@ export function WorkIn({ agent }) {
   if (agent.activeId != null || !agent.status.gitRepo) return null
   const now = CHOICES.find((c) => c[0] === agent.workIn) ?? CHOICES[0]
   return (
-    <DropdownMenu
-      button={{ label: `Work in: ${now[1]}`, variant: 'ghost', size: 'sm', className: 'wt-workin', icon: <Icon icon={now[0] === 'worktree' ? WorktreeGlyph : FolderIcon} size="sm" /> }}
-      items={CHOICES.map(([value, label, sub]) => ({ label: `${value === now[0] ? '✓ ' : ''}${label}: ${sub}`, onClick: () => agent.setWorkIn(value) }))}
-    />
+    <Tooltip content={`Work in: ${now[1]}. ${now[2]}`}>
+      <DropdownMenu
+        button={{ label: SHORT[now[0]], variant: 'ghost', size: 'sm', className: 'wt-workin', icon: <Icon icon={now[0] === 'worktree' ? WorktreeGlyph : FolderIcon} size="sm" /> }}
+        items={CHOICES.map(([value, label, sub]) => ({ label: `${value === now[0] ? '✓ ' : ''}${label}: ${sub}`, onClick: () => agent.setWorkIn(value) }))}
+      />
+    </Tooltip>
   )
 }
 

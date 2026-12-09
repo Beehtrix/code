@@ -4470,10 +4470,12 @@ nav[aria-label="Side navigation"] p, nav[aria-label="Side navigation"] .astryx-t
 
 /* Narrow windows: the composer row has no room for the effort arrows (the effort menu does the same) or the microphone,
    which is not available yet. Without them Send and the mode stay in view. */
-@media (max-width: 880px) { .fl-mic-wrap, .astryx-chat-composer button[aria-label="Lower effort"], .astryx-chat-composer button[aria-label="Raise effort"] { display: none; } }
+/* One row at every width: the disabled microphone and the effort arrows (the effort menu and Option+T do the same) are hidden, so the footer fits one line. */
+.fl-mic-wrap, .astryx-chat-composer button[aria-label="Lower effort"], .astryx-chat-composer button[aria-label="Raise effort"] { display: none; }
 /* A narrow composer, as at 960px with the panel open: the right-hand controls take a line of their own rather than
    squeeze +, Skills and Mode to nothing under the spinner. Astryx names no class for the footer or its two halves. */
-.astryx-chat-composer div:has(> div > .fl-plus-btn) { flex-wrap: wrap; row-gap: 4px; }
+.astryx-chat-composer div:has(> div > .fl-plus-btn) { flex-wrap: nowrap; row-gap: 4px; gap: 4px; }
+@media (max-width: 760px) { .astryx-chat-composer div:has(> div > .fl-plus-btn) { flex-wrap: wrap; } }
 .astryx-chat-composer div:has(> div > .fl-plus-btn) > div:last-child { margin-inline-start: auto; flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
 
 /* Mode picker (ADR-126). Autopilot is warm wherever it shows, so it is never on unnoticed. */
