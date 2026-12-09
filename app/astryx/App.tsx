@@ -979,7 +979,7 @@ function TerminalView({ agent, focus, onReveal }) {
 function AgentView({ agent, focus, onOpen, onPaste, onReveal }) {
   const at = focus?.task === agent.activeId ? agent.rows.findIndex((r) => r.kind === 'agent' && r.key === focus.key) : -1
   const back = <IconButton label="Back" variant="ghost" size="sm" icon={<Icon icon={ArrowLeftIcon} size="sm" />} onClick={() => onOpen(focus?.back ?? 'parallel')} />
-  if (at < 0) return <EmptyState isCompact icon={<Icon icon={CpuChipIcon} size="md" />} title="No agent picked" description="Pick an agent in Parallel execution or in the thread." actions={<Button label="Open Parallel execution" variant="secondary" size="sm" onClick={() => onOpen('parallel')} />} />
+  if (at < 0) return <EmptyState isCompact icon={<Icon icon={CpuChipIcon} size="md" />} title="No agent picked" description="Pick an agent in Background tasks or in the thread." actions={<Button label="Open Background tasks" variant="secondary" size="sm" onClick={() => onOpen('parallel')} />} />
   const sub = agent.rows[at]
   // Only the turn that is working now can still have an agent running.
   const state = agentState(sub, agent.working && at > agent.rows.findLastIndex((r) => r.role === 'user'))
@@ -1082,9 +1082,9 @@ function DocumentView({ doc }) {
   )
 }
 
-function Preview({ agent, view, focus, sub, picked, files, changed, onOpen, onPaste, onReveal }) {
+function Preview({ agent, view, focus, sub, files, changed, onOpen, onPaste, onReveal }) {
   if (view === 'details') return <Details agent={agent} onOpen={onOpen} />
-  if (view === 'parallel') return <ParallelView agent={agent} picked={picked} onOpen={onOpen} />
+  if (view === 'parallel') return <ParallelView agent={agent} onOpen={onOpen} onReveal={onReveal} />
   if (view === 'changes') return <ChangesView agent={agent} {...changed} />
   if (view === 'files') return <FilesView agent={agent} {...files} />
   if (view === 'terminal') return <TerminalView agent={agent} focus={focus} onReveal={onReveal} />
@@ -1371,7 +1371,6 @@ export function App() {
   const [focus, setFocus] = useState(null)
   const [sub, setSub] = useState(null)
   // The run whose agents card was pressed, for Parallel execution to open. `at` makes a second press count.
-  const [picked, setPicked] = useState(null)
   const [renaming, setRenaming] = useState(null)
   // Scheduled routines (ADR-144): the page that replaces the thread, the draft being converted, and the repeat hint.
   const [page, setPage] = useState(null)
@@ -1400,7 +1399,6 @@ export function App() {
     }
     if (id === 'terminal' && path) setFocus({ task: agent.activeId, key: path })
     if (id === 'agent' && path) setSub({ task: agent.activeId, key: path, back: view === 'agent' ? sub?.back : view })
-    if (id === 'parallel' && path) setPicked({ task: agent.activeId, key: path, at: Date.now() })
     panel.show(id)
   }
   const hidePanel = () => {
@@ -1553,14 +1551,13 @@ export function App() {
             {/* A hidden panel stays mounted once the shell was opened, so the shell keeps running. */}
             <Section variant="transparent" padding={0} className={previewOpen ? 'fl-preview' : 'fl-preview is-hidden'} width={wide ? '100%' : resize.size}>
               <VStack style={{ height: '100%' }}>
-                <PanelBar panel={panel} running={(agent.parallel.current?.count.running ?? 0) + agent.parallel.commands.length} wide={wide} onOpen={openPanel} onHide={hidePanel} onExpand={() => setWide((w) => !w)} />
+                <PanelBar panel={panel} running={agent.parallel.running.length} wide={wide} onOpen={openPanel} onHide={hidePanel} onExpand={() => setWide((w) => !w)} />
                 {agent.status.terminal && shellUsed && <iframe ref={shell} title="Your terminal" src={agent.status.terminal} className="fl-shell" hidden={view !== 'terminal'} />}
                 <Preview
                   agent={agent}
                   view={view}
                   focus={focus}
                   sub={sub}
-                  picked={picked}
                   files={{ pick, setPick, filter: fileFilter, setFilter: setFileFilter }}
                   changed={{ open: openFiles, setOpen: setOpenFiles, filter: changeFilter, setFilter: setChangeFilter, asked, setAsked }}
                   onOpen={openPanel}
