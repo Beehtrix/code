@@ -70,6 +70,21 @@ export function Terminal({ command, output, state, folder, children }) {
   )
 }
 
+// A raw command: mono, line breaks kept, long words wrapped (never cut), a height cap with Show all, and a copy
+// button in its own column so it never floats over the text.
+export function CommandLine({ text }) {
+  const [open, setOpen] = useState(false)
+  const [done, setDone] = useState(false)
+  const long = text.length > 240 || text.split('\n').length > 5
+  return (
+    <span className="s20-command-box">
+      <code className={`fl-cmd s20-command-text${open ? ' is-open' : ''}`} title={text}>{text}</code>
+      <button type="button" className="s20-command-btn" aria-label="Copy command" onClick={() => navigator.clipboard.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1500) }, () => {})}>{done ? 'Copied' : 'Copy'}</button>
+      {long && <button type="button" className="s20-command-btn s20-command-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show all'}</button>}
+    </span>
+  )
+}
+
 const Plain = ({ text }) => <CodeBlock code={text} hasCopyButton isWrapped maxHeight={352} size="sm" width="100%" />
 
 // What one call opens to. A changed file offers the task's diff of it, loaded only when asked.
@@ -153,7 +168,7 @@ function Action({ call, busy, step, ...on }) {
               {step >= 0 && <span className="fl-elapsed fl-plantag">Step {step + 1}</span>}
               <Took state={state} startedAt={call.startedAt} ms={call.ms} />
             </span>
-            {(call.name === 'Ran' || (call.name === 'Not done' && call.about)) && <code className="fl-cmd" title={call.target}>{call.target}</code>}
+            {(call.name === 'Ran' || (call.name === 'Not done' && call.about)) && <CommandLine text={call.target} />}
           </span>
         </span>
       }>

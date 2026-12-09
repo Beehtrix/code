@@ -452,3 +452,10 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-prettify-status:empty { display: none; }
 
 .fl-now-more { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+
+/* s20-command: a raw command wraps, keeps its line breaks, is capped in height, and its copy button has its own column. */
+.s20-command-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: start; min-width: 0; }
+.s20-command-text { display: block; -webkit-line-clamp: unset; max-height: 7.8em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
+.s20-command-text.is-open { max-height: 40vh; }
+.s20-command-btn { grid-column: 2; font: 11px/1.4 system-ui, sans-serif; color: var(--color-text-secondary); background: none; border: 0; padding: 0 2px; cursor: pointer; white-space: nowrap; min-width: 4.5em; text-align: right; }
+.s20-command-more { grid-column: 1 / -1; justify-self: start; text-align: left; }
