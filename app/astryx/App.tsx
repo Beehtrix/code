@@ -1427,7 +1427,7 @@ export function App() {
   const deleteTasks = (list) =>
     confirm.show({
       title: list.length > 1 ? `Delete ${list.length} tasks?` : `Delete "${list[0].title}"?`,
-      description: `${list.length > 1 ? `${list.map((t) => t.title).join(', ')}. ` : ''}The conversation is removed for good and its changes can no longer be undone here. ${list.flatMap((t) => { const w = agent.tasks.find((x) => String(x.id) === t.id)?.worktree; return w && !w.shared ? [`Its worktree ${w.name} is removed with it; branch ${w.branch} stays in the repository. `] : [] }).join('')}Your other files stay as they are.`,
+      description: `${list.length > 1 ? `${list.map((t) => t.title).join(', ')}. ` : ''}The conversation is removed for good and its changes can no longer be undone here. ${list.flatMap((t) => { const w = agent.rawTasks.find((x) => String(x.id) === t.id)?.worktree; return w && !w.shared ? [`Its worktree ${w.name} is removed with it; branch ${w.branch} stays in the repository. `] : [] }).join('')}Your other files stay as they are.`,
       actionLabel: 'Delete',
       onAction: async () => {
         confirm.hide()
