@@ -78,6 +78,15 @@ function describeFolder(c) {
   c.append(el('p', '', 'It reads files there without asking (secret files stay refused) and changes them like project files: with a card in Co-pilot, without asking in Autopilot. What it reads goes to the model. This lasts until Flisk Code is restarted.'))
 }
 
+// Titled fields for a command (s20-approval-): what it wants, the command, where, and hints about what it can touch.
+const S20_LABEL = { description: 'What it wants to do', command: 'Command', cwd: 'Where' }
+const S20_RISK = [
+  [/\brm\b|\brmdir\b|\bunlink\b|\bshred\b|\bpkill\b|\bkill\b|git\s+(clean|reset\s+--hard)|\bdrop\s+(table|database)\b/i, 'Can delete files or stop programs.'],
+  [/(^|[^>])>>?\s*[^\s&]|\btee\b|\bmv\b|\bcp\b|\bsed\s+-i|\btouch\b|\bmkdir\b|git\s+(commit|push|checkout|merge|rebase)|\b(npm|bun|pnpm|yarn|pip)\s+(install|add|i)\b/i, 'Can write or change files.'],
+  [/\b(curl|wget|ssh|scp|rsync|nc|ncat)\b|git\s+(push|pull|fetch|clone)|\b(npm|bun|pnpm|yarn|pip)\s+(install|add|i|publish)\b|https?:\/\//i, 'Can use the network.'],
+]
+const s20Home = (p) => p.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~')
+
 function card(a) {
   const { tool, args, autopilot, aiLogin } = a.payload ?? {}
   const c = el('div', 'card')
@@ -88,14 +97,26 @@ function card(a) {
   const a2 = args && typeof args === 'object' ? args : {}
   const host = { maps: 'maps.flisk.si', weather: 'open-meteo.com' }[/^(maps|weather)_/.exec(tool)?.[1]]
   if (host) c.append(el('div', 'warn', `Sends the values below over the internet to ${host}.`))
+  if (typeof a2.command === 'string') for (const [re, hint] of S20_RISK) if (re.test(a2.command)) c.append(el('div', 'warn s20-approval-risk', hint))
   if (typeof a2.path === 'string') c.append(el('div', 'muted', `path: ${visible(a2.path).text}`))
   // Every other argument is shown in full, so nothing the person approves is hidden (a flag, a timeout, a second text).
   for (const [key, value] of Object.entries(a2)) {
     const shownAsPath = key === 'path' && typeof value === 'string'
     const v = visible(typeof value === 'string' ? value : JSON.stringify(value, null, 2))
+    const label = S20_LABEL[key] && typeof value === 'string' ? S20_LABEL[key] : visible(key).text
+    if ((key === 'description' || key === 'cwd') && typeof value === 'string') {
+      const f = el('div', 's20-approval-field')
+      f.append(el('div', 'muted', label))
+      const body = el('div', key === 'cwd' ? 's20-approval-cwd' : '', key === 'cwd' ? s20Home(v.text) : v.text)
+      if (key === 'cwd') body.title = v.text
+      f.append(body)
+      if (v.notes.length > 0) c.append(el('div', 'warn', `${label}: ${v.notes.join('; ')}`))
+      c.append(f)
+      continue
+    }
     // The path has its own line above; it still gets the warning when it carries a hidden character.
-    if (!shownAsPath) c.append(el('div', 'muted', v.lines > 1 ? `${visible(key).text} (${v.lines} lines)` : visible(key).text))
-    if (v.notes.length > 0) c.append(el('div', 'warn', `${visible(key).text}: ${v.notes.join('; ')}`))
+    if (!shownAsPath) c.append(el('div', 'muted', v.lines > 1 ? `${label} (${v.lines} lines)` : label))
+    if (v.notes.length > 0) c.append(el('div', 'warn', `${label}: ${v.notes.join('; ')}`))
     if (!shownAsPath) c.append(el('pre', '', v.text))
   }
   const row = el('div', 'row')

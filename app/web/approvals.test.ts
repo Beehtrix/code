@@ -55,7 +55,7 @@ describe('approval page', () => {
 
     const [first] = list.children
     expect(all(first, 'pre')[0].textContent).toBe('bun test\n[59 blank lines]\necho second [U+202E]gnp.exe')
-    expect(text(first)).toContain('command (61 lines)')
+    expect(text(first)).toContain('Command (61 lines)')
     expect(text(first)).toContain('1 invisible or control characters')
     expect(text(first)).toContain('read to the end')
 
@@ -68,6 +68,17 @@ describe('approval page', () => {
     await tick()
     expect(list.children.length).toBe(1)
     expect(text(list.children[0])).toContain('ls')
+  })
+
+  test('shows a command as titled fields with a plain description, a short cwd and risk hints', async () => {
+    waiting = [card('c', { command: 'rm -rf build && curl https://x.test', description: 'Clean and fetch', cwd: '/Users/me/proj' })]
+    await tick()
+    const t = text(list.children[0])
+    expect(t).toContain('What it wants to do\nClean and fetch')
+    expect(t).toContain('Where\n~/proj')
+    expect(t).toContain('Can delete files or stop programs.')
+    expect(t).toContain('Can use the network.')
+    expect(all(list.children[0], 'pre').length).toBe(1)
   })
 
   test('no argument box is height-limited, so the buttons come after everything', () => {
