@@ -124,3 +124,7 @@ What is recorded is which subagents one reply started (Claude's own, or a provid
 
 **Pull request icons** come from `gh pr list --head` for the project's current branch (not on `main` or `master`) and from pull request links the task printed, read with `gh pr view`. A task has no branch of its own, so every task of the project shows the checkout's current branch's pull requests. Answers are cached for a minute and filled in the background, so an icon can take a few seconds to appear. Without `gh`, or logged out, printed links show with no state and nothing else is said.
 - **Incremental transcript poll.** The page asks only for messages after its second-to-last one. If the server truncates the transcript and it regrows past the held length between two polls, the page keeps its old copy of the overlapping tail until the next full fetch.
+
+### Screen readers and logs
+
+The Astryx page announces a running turn, a finished turn, errors and waiting approvals through hidden live regions; this was not tried with VoiceOver. Prettify exists only in the older page (app/web), not in Astryx. The server writes `~/.flisk-code/flisk-code.log` (1 MB, one old file, keys cut out); the Mac app also keeps stdout and stderr in `~/.flisk-code/server.log` (last run in `.1`, link lines left out). The Mac change was only syntax-checked, not run.

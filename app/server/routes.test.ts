@@ -506,3 +506,16 @@ describe('token usage store (ADR-145)', () => {
     expect((await call('/api/usage?range=bogus', 'GET')).status).toBe(400)
   })
 })
+
+test('the file log redacts secrets, is private, and rotates at the limit', async () => {
+  const { createFileLog } = await import('./filelog')
+  const dir = mkdtempSync(join(tmpdir(), 'flisk-log-'))
+  const log = createFileLog(dir, (l) => l.replaceAll('sk-secret', '[redacted]'), 200)
+  log.write('boom sk-secret')
+  expect(readFileSync(log.path, 'utf8')).toContain('boom [redacted]')
+  expect(readFileSync(log.path, 'utf8')).not.toContain('sk-secret')
+  expect(statSync(log.path).mode & 0o777).toBe(0o600)
+  for (let i = 0; i < 10; i++) log.write('x'.repeat(50))
+  expect(statSync(`${log.path}.1`).size).toBeGreaterThan(0)
+  rmSync(dir, { recursive: true, force: true })
+})

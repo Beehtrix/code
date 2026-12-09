@@ -108,7 +108,7 @@ import {
 import { useAgent, openApprovals, DEMO } from './agent'
 import { addFiles, imagesOf, withFiles, MESSAGE_LIMIT } from './attach'
 import { ModelPicker } from './ModelPicker'
-import { modelCommand, providerFor } from './models'
+import { liveMessage, modelCommand, providerFor } from './models'
 import { SkillMenu } from './SkillPicker'
 import { UsagePage, fmtTokens } from './Usage'
 import { draftFor, RepeatHint, ScheduleDialog, ScheduledPage, useRepeat, useRoutines } from './Scheduled'
@@ -458,6 +458,32 @@ function useOpen(id, where) {
 const diffsOf = (agent) => (path) => {
   const hit = agent.changes?.files.find((f) => f.path === matchPath(agent.changes.files.map((x) => x.path), path))
   return hit && <Diff agent={agent} path={hit.path} stat={hit.stat} />
+}
+
+// What a screen reader hears: the turn starting and ending, an error, a request waiting for the person.
+// Focus that was on Stop or Send now (gone once pressed or the turn ends) goes back to the composer.
+function Announcer({ agent }) {
+  const running = !agent.demo && !agent.lost && !!(agent.running || agent.active?.canStop)
+  const waiting = agent.approvals.find((a) => !a.expired)?.title
+  const [done, setDone] = useState('')
+  const was = useRef(false)
+  const queued = agent.queue?.items?.length ?? 0
+  const items = useRef(queued)
+  useEffect(() => {
+    const ended = was.current && !running
+    const sentNow = queued < items.current
+    setDone(ended ? 'Turn finished' : '')
+    was.current = running
+    items.current = queued
+    if (ended || sentNow) requestAnimationFrame(() => { if (!document.activeElement || document.activeElement === document.body) document.querySelector('.fl-chat [contenteditable="true"], .fl-chat textarea')?.focus() })
+  }, [running, queued])
+  const m = liveMessage({ running, notice: agent.notice, waiting, title: agent.active?.title })
+  return (
+    <>
+      <div className="fl-sr" role="status" aria-live="polite" aria-atomic="true">{m.urgent ? '' : m.text || done}</div>
+      <div className="fl-sr" role="alert" aria-live="assertive" aria-atomic="true">{m.urgent ? m.text : ''}</div>
+    </>
+  )
 }
 
 function Thread({ agent, onOpen, onPaste }) {
@@ -1340,6 +1366,7 @@ export function App() {
       {page === 'usage' ? <UsagePage /> : page === 'scheduled' ? <ScheduledPage routines={routines} onNew={() => setConverting({ name: '', prompt: '' })} onDelete={deleteRoutine} /> : (
       <HStack className={wide && previewOpen ? 'fl-main is-wide' : 'fl-main'} style={{ minWidth: 0, height: '100%' }}>
         <VStack className="fl-chat" style={{ flex: 1, minWidth: 0, height: '100%' }}>
+        <Announcer agent={agent} />
         <Toolbar
           label="Task"
           dividers={['bottom']}

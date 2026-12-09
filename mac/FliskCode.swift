@@ -68,14 +68,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     let life = Pipe(); p.standardInput = life; lifeline = life  // the child stops when this pipe closes, even if the app is force-quit
     let out = Pipe(); p.standardOutput = out; p.standardError = out
     var buffer = "", seen = ""
+    // Keep what the server prints: ~/.flisk-code/server.log, the last run moved to server.log.1. Lines with the secret links (127.0.0.1) are left out.
+    let logDir = home + "/.flisk-code", logPath = logDir + "/server.log", fm = FileManager.default
+    try? fm.createDirectory(atPath: logDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    try? fm.removeItem(atPath: logPath + ".1"); try? fm.moveItem(atPath: logPath, toPath: logPath + ".1")
+    fm.createFile(atPath: logPath, contents: nil, attributes: [.posixPermissions: 0o600])
+    let logFile = FileHandle(forWritingAtPath: logPath)
     out.fileHandleForReading.readabilityHandler = { [weak self] h in
       let data = h.availableData
-      if data.isEmpty { h.readabilityHandler = nil; return }
+      if data.isEmpty { h.readabilityHandler = nil; try? logFile?.close(); return }
       let text = String(data: data, encoding: .utf8) ?? ""
       seen += text; if seen.count > 4000 { seen = String(seen.suffix(4000)) }
       buffer += text
       while let nl = buffer.firstIndex(of: "\n") {
         let line = String(buffer[buffer.startIndex..<nl]); buffer.removeSubrange(buffer.startIndex...nl)
+        // The launch, approvals and terminal links carry secrets: they never go to the file.
+        if !line.contains("127.0.0.1"), let d = (line + "\n").data(using: .utf8) { try? logFile?.write(contentsOf: d) }
         DispatchQueue.main.async { self?.handle(line: line, gen: gen) }
       }
     }
