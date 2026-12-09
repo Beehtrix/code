@@ -8,7 +8,8 @@ import { Badge } from '@astryxdesign/core/Badge'
 import { Button } from '@astryxdesign/core/Button'
 import { Card } from '@astryxdesign/core/Card'
 import { Token } from '@astryxdesign/core/Token'
-import { ChatComposer, ChatComposerDrawer, ChatComposerInput, ChatLayout, ChatMessage, ChatMessageBubble, ChatMessageList, ChatSendButton, ChatSystemMessage, useChatLayoutContext } from '@astryxdesign/core/Chat'
+import { ComposerQueueButton } from './ComposerQueue'
+import { ChatComposer, ChatComposerDrawer, ChatComposerInput, ChatLayout, ChatMessage, ChatMessageBubble, ChatMessageList, ChatSystemMessage, useChatLayoutContext } from '@astryxdesign/core/Chat'
 import { ClickableCard } from '@astryxdesign/core/ClickableCard'
 import { Dialog, DialogHeader } from '@astryxdesign/core/Dialog'
 import { Divider } from '@astryxdesign/core/Divider'
@@ -101,7 +102,6 @@ import {
   ArrowUturnLeftIcon,
   CodeBracketIcon,
   RocketLaunchIcon,
-  QueueListIcon,
   XMarkIcon,
   ChartBarIcon,
   StopCircleIcon,
@@ -766,7 +766,7 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
           </HStack>
         </ChatComposerDrawer>
       ) : undefined}
-      sendButton={agent.willQueue ? <ChatSendButton label="Queue message" tooltip="Queue message" sendIcon={<Icon icon={QueueListIcon} size="sm" />} /> : undefined}
+      sendButton={agent.willQueue ? <ComposerQueueButton /> : undefined}
       value={value}
       onChange={setValue}
       onSubmit={async (text) => {
@@ -791,12 +791,11 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
           setFiles(files)
         }
       }}
-      placeholder={agent.willQueue ? (agent.queue?.held ? 'Add to the paused queue' : 'Queue the next message') : agent.activeId ? 'Ask for follow-up changes' : 'Describe a task to start'}
+      placeholder={agent.willQueue ? (agent.queue?.held ? 'Add to the paused queue' : 'Queue the next message. Send now runs one first') : agent.activeId ? 'Ask for follow-up changes' : 'Describe a task to start'}
       status={agent.notice ? { type: 'error', message: agent.notice } : agent.confirming ? { type: 'warning', message: `To turn on Autopilot, confirm it on the approvals page ${openApprovals ? '(opened in your browser; ⇧⌘A opens it again).' : '(the “approvals:” link in your terminal).'}` } : undefined}
       sendActions={
         <>
-          {(agent.demo || (!agent.lost && (agent.running || agent.active?.canStop))) && <Spinner size="sm" label="Working" isLabelHidden />}
-          {!agent.lost && agent.active?.canStop && <Button label="Stop" variant="ghost" size="sm" onClick={agent.stop} />}
+          {(agent.demo || (!agent.lost && agent.running && !agent.active?.canStop)) && <Spinner size="sm" label="Working" isLabelHidden />}
           <ModelPicker label={agent.modelLabel} onChanged={agent.refreshStatus} onOpenSettings={onOpenSettings} openSignal={openModel} />
           <EffortPicker value={effort.value} onChange={agent.setEffort} />
           <Tooltip content="Voice input coming soon"><span className="fl-mic-wrap"><Button label="Voice input" variant="ghost" size="sm" isIconOnly isDisabled className="fl-mic" icon={<Icon icon={MicrophoneIcon} size="sm" />} /></span></Tooltip>

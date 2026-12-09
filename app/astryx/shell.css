@@ -483,3 +483,7 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .s20-interrupted-notice { background: var(--ds-surface-muted, rgba(127,127,127,.12)); border-radius: 8px; padding: 6px 10px; display: flex; gap: 6px; align-items: center; opacity: .9 }
 .s20-interrupted-resolved { opacity: .55 }
 .s20-failed-block { padding: 8px 10px; border: 1px solid var(--color-border-secondary, #2a2c33); border-radius: 8px; }
+/* Composer while a turn runs. The dock under the composer is a blur layer: thread text scrolled behind it showed
+   through below the box. An opaque dock hides it. */
+.fl-chat .astryx-chat-layout > :has(.astryx-chat-composer) { background: var(--color-background-surface); }
+.s20-composer-queue { border-radius: 999px; }
