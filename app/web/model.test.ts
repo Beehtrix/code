@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, chainRows, stepSummary, ago, plainText, readableTitle } from './model.js'
+import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, chainRows, stepSummary, ago, plainText, readableTitle, planNow } from './model.js'
 
 describe('truncate and plural', () => {
   test('cuts with an ellipsis only when longer than max', () => {
@@ -673,4 +673,12 @@ describe('readableTitle', () => {
     expect(readableTitle('line one\nline two')).toBe('line one')
     expect(readableTitle('Do it\n\nAttached file: a.txt\nx')).toBe('Do it')
   })
+})
+
+test('planNow: marked step, else first unfinished, none when idle', () => {
+  const a = [{ done: true }, { done: false }, { done: false }]
+  expect(planNow(a, true)).toBe(1)
+  expect(planNow([{ done: false }, { done: false, active: true }], true)).toBe(1)
+  expect(planNow([{ done: true }], true)).toBe(-1)
+  expect(planNow(a, false)).toBe(-1)
 })

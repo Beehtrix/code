@@ -40,6 +40,14 @@ export function readableTitle(text, max = 60) {
   return `${(at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\-]+$/, '')}…`
 }
 
+// The plan step a running task is on: the one Claude marked in progress, else the first not finished. A model that
+// forgets to mark a step must not leave the list all dotted circles after 16 actions. Idle tasks show none.
+export function planNow(items, busy) {
+  if (!busy) return -1
+  const marked = items.findIndex((i) => i.active && !i.done)
+  return marked >= 0 ? marked : items.findIndex((i) => !i.done)
+}
+
 export function plural(n, word) {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
