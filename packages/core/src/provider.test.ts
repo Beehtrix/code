@@ -247,3 +247,12 @@ test('a 200 with an error body, no choices or an empty stream is a failure, and 
   expect(explainInference({ kind: 'rate-limit', status: 429 })).toContain('rate limiting')
   expect(new Set(['auth', 'rate-limit', 'server', 'network', 'upstream', 'protocol', 'client'].map((kind) => explainInference({ kind }))).size).toBe(7)
 })
+test('an aborted signal cancels an in-flight request and is not retried', async () => {
+  const ctl = new AbortController()
+  let calls = 0
+  const hang = ((_u: any, init: any) => { calls++; return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new Error('x')))) }) as unknown as typeof fetch
+  const p = chat({ baseUrl: 'https://x', key: 'k-12345678', model: 'm', messages: [], fetch: hang, signal: ctl.signal, attempts: 3, sleep: async () => {} })
+  ctl.abort()
+  await expect(p).rejects.toThrow('stopped')
+  expect(calls).toBe(1)
+})
