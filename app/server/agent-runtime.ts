@@ -31,7 +31,8 @@ export function printed(result: string): { text: string; failed: boolean } {
     if (r.ok === false) return { text: String(r.error ?? r.reason ?? result), failed: true }
     if (typeof r.stdout !== 'string') return { text: result, failed: false }
     const exit = r.timedOut ? 'timed out' : r.code === 0 ? '' : `exit ${r.code}`
-    return { text: [r.stdout, r.stderr, exit].filter(Boolean).join('\n').trimEnd(), failed: exit !== '' }
+    const both = exit !== '' && r.stdout && r.stderr
+    return { text: [both ? '[stdout]' : '', r.stdout, both ? '[stderr]' : '', r.stderr, exit].filter(Boolean).join('\n').trimEnd(), failed: exit !== '' }
   } catch {
     return { text: result, failed: result.startsWith('error:') }
   }

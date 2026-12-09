@@ -4658,3 +4658,5 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-prettify-status:empty { display: none; }
 
 .fl-now-more { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+
+.s20-failed-block { padding: 8px 10px; border: 1px solid var(--color-border-secondary, #2a2c33); border-radius: 8px; }
