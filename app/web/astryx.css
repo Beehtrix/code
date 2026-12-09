@@ -4658,3 +4658,6 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-prettify-status:empty { display: none; }
 
 .fl-now-more { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+
+.s20-interrupted-notice { background: var(--ds-surface-muted, rgba(127,127,127,.12)); border-radius: 8px; padding: 6px 10px; display: flex; gap: 6px; align-items: center; opacity: .9 }
+.s20-interrupted-resolved { opacity: .55 }
