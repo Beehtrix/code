@@ -581,7 +581,7 @@ function Thread({ agent, onOpen, onPaste }) {
               return (
                 <>
                   <Collapsible className="fl-step fl-working-fold" isOpen={opened[key] === true} onOpenChange={() => flip(key)} trigger={
-                    <span className="fl-line"><Spinner size="sm" label="Working" isLabelHidden /><span className="fl-line-text">Working… {older.length} {older.length === 1 ? 'step' : 'steps'}</span><Icon icon={opened[key] === true ? ChevronDownIcon : ChevronRightIcon} size="sm" /></span>
+                    <span className="fl-line"><Spinner size="sm" label="Working" isLabelHidden /><span className="fl-line-text">Working… {older.length} {older.length === 1 ? 'step' : 'steps'}</span></span>
                   }>
                     {opened[key] === true && <VStack gap={1} hAlign="stretch">{older.map(one)}</VStack>}
                   </Collapsible>
