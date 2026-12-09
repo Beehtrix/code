@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { ApiError, GOAL_BUDGET, createTask, getChanges, listApprovals, listMessages, listTasks, sendMessage, setTaskMode, taskState, toApproval, toTask, undoTask, call } from './api.js'
+import { ApiError, GOAL_BUDGET, createTask, deleteTask, getBranchChanges, getBranchDiff, getChanges, getFileText, listApprovals, listMessages, listTasks, sendMessage, setTaskMode, taskState, toApproval, toTask, undoTask, call } from './api.js'
 import { EFFORTS, EFFORT_TOKENS, MAX_OUTPUT_TOKENS, effortToMaxTokens, isEffort } from './effort.js'
 
 type Seen = { url: string; init: RequestInit }
@@ -101,6 +101,21 @@ describe('requests', () => {
     expect(created.id).toBe('new')
     expect(seen[0].init.method).toBe('POST')
     expect(JSON.parse(String(seen[0].init.body))).toEqual({ goal: { text: 'Refactor', budget: GOAL_BUDGET }, mode: 'ask' })
+  })
+
+  test('a new task can ask for a worktree, the git routes and delete name the task, and a worktree comes through', async () => {
+    const { impl, seen } = fakeFetch(() => ({ status: 201, body: { id: 'new', worktree: { name: 'w', branch: 'claude/w-abc123', path: '/p/w', base: 'main' }, goal: null } }))
+    const made = await createTask(impl, { text: 'x', mode: 'ask', workIn: 'worktree' })
+    expect(JSON.parse(String(seen[0].init.body)).workIn).toBe('worktree')
+    expect(toTask(made).worktree).toMatchObject({ branch: 'claude/w-abc123' })
+    expect(toTask({ id: 'a', goal: null }).worktree).toBeUndefined()
+    await getBranchChanges(impl, 't 1')
+    await getBranchDiff(impl, 'a b.txt', 't1')
+    await getFileText(impl, 'a.txt', 't1')
+    await getBranchChanges(impl)
+    await deleteTask(impl, 't1', true)
+    await deleteTask(impl, 't1')
+    expect(seen.slice(1).map((r) => r.url)).toEqual(['/api/changes?task=t%201', '/api/changes?path=a%20b.txt&task=t1', '/api/changes?path=a.txt&view=text&task=t1', '/api/changes', '/api/tasks/t1?force=1', '/api/tasks/t1'])
   })
 
   test('posts a message body as JSON', async () => {

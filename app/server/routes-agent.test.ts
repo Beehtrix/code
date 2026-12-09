@@ -669,6 +669,46 @@ describe('routine routes and timer', () => {
   })
 })
 
+describe('task worktrees in the routes', () => {
+  const made = { path: '/data/worktrees/p/fix-the-parser-abc123', branch: 'claude/fix-the-parser-abc123', base: 'main' }
+  test('"worktree" makes one for the title, and "folder" or nothing does not; a failure falls back to the folder with a note', async () => {
+    const asked: string[] = []
+    const opened: unknown[][] = []
+    const { call } = setup({ newWorktree: async (title) => { asked.push(title); return made }, openSession: (id, _m, _g, wt, note) => { opened.push([wt, note]); return fakeSession(id) } })
+    await call('/api/tasks', 'POST', { goal: goalBody, workIn: 'worktree' })
+    await call('/api/tasks', 'POST', { goal: goalBody, workIn: 'folder' })
+    await call('/api/tasks', 'POST', { goal: goalBody })
+    expect(asked).toEqual(['Fix the parser'])
+    expect(opened).toEqual([[made, undefined], [undefined, undefined], [undefined, undefined]])
+    expect((await call('/api/tasks', 'POST', { goal: goalBody, workIn: 'elsewhere' })).status).toBe(400)
+    const failing = setup({ newWorktree: async () => { throw new Error('fatal: not a git repository') }, openSession: (id, _m, _g, wt, note) => { opened.push([wt, note]); return fakeSession(id) } })
+    expect((await failing.call('/api/tasks', 'POST', { goal: goalBody, workIn: 'worktree' })).status).toBe(201)
+    expect(String(opened.at(-1)![1])).toContain('works in the project folder')
+  })
+
+  test('deleting a task asks before it removes a worktree with uncommitted files, and then removes it', async () => {
+    const releases: boolean[] = []
+    const { call } = setup({ openSession: (id) => Object.assign(fakeSession(id), { remove: () => {}, release: async (force: boolean) => (releases.push(force), force ? null : { dirty: 2 }) }) })
+    await call('/api/tasks', 'POST', { goal: goalBody })
+    const refused = await call('/api/tasks/task-1', 'DELETE')
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toMatchObject({ code: 'worktree-dirty', dirty: 2 })
+    expect((await call('/api/tasks')).status).toBe(200)
+    expect((await call('/api/tasks/task-1?force=1', 'DELETE')).status).toBe(200)
+    expect(releases).toEqual([false, true])
+  })
+
+  test('the folder opens only for a task that has one', async () => {
+    const opened: string[] = []
+    const { call } = setup({ openFolder: (p) => opened.push(p), openSession: (id) => Object.assign(fakeSession(id), { workRoot: () => (id === 'task-2' ? tmpdir() : undefined) }) })
+    await call('/api/tasks', 'POST', { goal: goalBody })
+    await call('/api/tasks', 'POST', { goal: goalBody })
+    expect((await call('/api/tasks/task-1/open-folder', 'POST', {})).status).toBe(404)
+    expect((await call('/api/tasks/task-2/open-folder', 'POST', {})).status).toBe(200)
+    expect(opened).toEqual([tmpdir()])
+  })
+})
+
 describe('pull requests in the task summary', () => {
   const dirs: string[] = []
   const repo = (branch: string, gh: string) => {
@@ -696,6 +736,19 @@ describe('pull requests in the task summary', () => {
     const t = await list(call)
     expect(t.pullRequests?.map((p) => [p.url, p.state])).toEqual([['https://github.com/o/r/pull/5', 'open'], ['https://github.com/o/r/pull/9', 'merged']])
     expect(t.pullRequests?.map((p) => (p as { branch?: string }).branch)).toEqual(['feat', undefined]) // says which branch it looked up
+  })
+
+  test('a task with its own worktree is looked up by that folder\'s branch, not the checkout\'s', async () => {
+    const main = repo('main', `case "$2" in list) [ "$4" = claude/mine ] && echo '[{"url":"https://github.com/o/r/pull/7","state":"OPEN"}]' ;; esac`)
+    const own = repo('claude/mine', 'true')
+    const { call } = setup({ pullRequests: createPullRequests({ repo: main.dir, gh: main.bin }).for, openSession: (id) => Object.assign(fakeSession(id), { workRoot: () => own.dir }) })
+    await call('/api/tasks', 'POST', { goal: goalBody })
+    await call('/api/tasks')
+    await settle()
+    await call('/api/tasks')
+    await settle()
+    const t = await list(call)
+    expect(t.pullRequests?.map((p) => [p.url, (p as { branch?: string }).branch, (p as { own?: boolean }).own])).toEqual([['https://github.com/o/r/pull/7', 'claude/mine', true]])
   })
 
   test('without gh the printed links still show, with no state, and nothing fails', async () => {

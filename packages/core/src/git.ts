@@ -30,7 +30,7 @@ const SUBS: Record<string, SubSpec> = {
 const REFUSED = new Set(['-c', '-C', '--config-env', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--output', '--ext-diff', '--textconv'])
 // Forced on every call (G1). -c keys are set by the wrapper, never by the model.
 // gpg.* and log/show showSignature run the configured gpg program on signed commits (repo code).
-const GUARD = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.pager=cat', '-c', 'core.untrackedCache=false', '-c', 'diff.external=',
+export const GUARD = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', '-c', 'core.pager=cat', '-c', 'core.untrackedCache=false', '-c', 'diff.external=',
   '-c', 'log.showSignature=false', '-c', 'show.showSignature=false', '-c', 'gpg.program=', '-c', 'gpg.openpgp.program=', '-c', 'gpg.x509.program=', '-c', 'gpg.ssh.program=']
 const DIFFLIKE = new Set(['diff', 'show', 'log'])
 const GIT_ENV = { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_ATTR_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' }
@@ -206,7 +206,7 @@ export function scanRepo(repo: string): Scan {
   return { refuse, sensitive }
 }
 
-function runGit(cwd: string, argv: string[], timeoutMs: number): Promise<{ ok: true; stdout: string } | { ok: false; reason: string }> {
+export function runGit(cwd: string, argv: string[], timeoutMs: number): Promise<{ ok: true; stdout: string } | { ok: false; reason: string }> {
   return new Promise((resolve) => {
     const child = spawn('git', argv, { cwd, env: { ...childEnv(process.env), ...GIT_ENV }, stdio: ['ignore', 'pipe', 'pipe'] })
     const chunks: Buffer[] = []

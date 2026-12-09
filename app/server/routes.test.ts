@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { saveKey } from '../../packages/core/src/keystore'
@@ -21,7 +21,7 @@ const call = (path: string, method: string, body?: unknown) =>
   fetch(s.url + path, { method, headers: { authorization: `Bearer ${s.token}`, 'content-type': 'application/json', origin: s.url }, body: body ? JSON.stringify(body) : undefined })
 
 test('status reports no key, chat refuses without one', async () => {
-  expect(await (await call('/api/status', 'GET')).json()).toEqual({ hasKey: false, active: 'flisk', model: 'flisk-wolf-chat', baseUrl: 'https://inference.flisk.si', providers: expect.any(Array), project: expect.any(String) })
+  expect(await (await call('/api/status', 'GET')).json()).toEqual({ hasKey: false, active: 'flisk', model: 'flisk-wolf-chat', baseUrl: 'https://inference.flisk.si', providers: expect.any(Array), project: expect.any(String), gitRepo: expect.any(Boolean) })
   expect((await call('/api/chat', 'POST', { messages: [{ role: 'user', content: 'hi' }] })).status).toBe(400)
 })
 test('PUT key stores it without echoing; chat uses it and redacts it from output', async () => {
@@ -231,6 +231,27 @@ describe.skipIf(process.platform === 'win32')('routes changes', () => {
     const list = async () => (await (await get()).json()) as any
     return { p, get, open, list }
   }
+
+  test('a task made with a worktree reads git and changes from that folder, and the project stays clean (ADR-146)', async () => {
+    const repo = realpathSync(temp('git-wt-'))
+    const git = gitIn(repo)
+    git('init', '-q', '-b', 'main')
+    put(repo, 'a.txt', 'one\n')
+    git('add', '-A')
+    git('commit', '-qm', 'init')
+    const { p, get } = app(repo)
+    const post = (path: string, body: unknown) => fetch(p.url + path, { method: 'POST', headers: { authorization: `Bearer ${p.token}`, origin: p.url, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+    const made = (await (await post('/api/tasks', { goal: { text: 'Own folder', budget: { unit: 'steps', ceiling: 3 } }, workIn: 'worktree' })).json()) as { id: string; worktree: { path: string; branch: string } }
+    expect(made.worktree.branch).toMatch(/^claude\/own-folder-[0-9a-f]{6}$/)
+    put(made.worktree.path, 'new.txt', 'hello\n')
+    const own = await (await get(`?task=${made.id}`)).json() as any
+    expect(own.files.map((f: any) => f.path)).toEqual(['new.txt'])
+    expect(own.branch).toBe(made.worktree.branch)
+    const panel = await (await fetch(`${p.url}/api/git?task=${made.id}`, { headers: { authorization: `Bearer ${p.token}`, origin: p.url } })).json() as any
+    expect(panel.branch).toBe(made.worktree.branch)
+    expect(((await (await get()).json()) as any).files).toEqual([])
+    expect(Bun.spawnSync(['git', 'status', '--porcelain'], { cwd: repo }).stdout.toString()).toBe('')
+  })
 
   test('lists what differs from origin/main and opens one listed file, never a secret or a link target', async () => {
     const repo = temp('git-changes-')

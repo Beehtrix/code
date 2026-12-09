@@ -3,7 +3,7 @@
 // imports the executor and never touches the filesystem directly. GET /api/approvals is the ADR-109 Decision 6 re-plan.
 // Approval decisions are NOT made here: they happen on the approval origin (ADR-105).
 import { randomUUID } from 'node:crypto'
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import type { Mode } from '../../packages/core/src/gate'
 import type { Effort } from '../../packages/core/src/policy'
 import type { ChecklistItem, Goal, GoalInput } from '../../packages/core/src/goal'
@@ -12,6 +12,7 @@ import type { Message, PendingApproval } from '../../packages/core/src/session'
 import { explainInference, type ImagePart } from '../../packages/core/src/provider'
 import { payloadHash } from './approval'
 import type { PullRequest } from './pull-requests'
+import type { Worktree } from './worktrees'
 import { stripAttachments } from '../web/routines.js'
 
 function realpathOrSelf(p: string): string {
@@ -50,6 +51,10 @@ export interface AgentSession {
   undone?(paths: readonly string[]): void
   /** Pins or unpins one message of the transcript. */
   pin?(index: number, on: boolean): void
+  /** The folder of the task's own worktree (ADR-146); absent when it works in the project folder. */
+  workRoot?(): string | undefined
+  /** Removes that worktree. Null: done or nothing to do. `dirty`: uncommitted files, kept unless forced. */
+  release?(force: boolean): Promise<{ dirty: number } | { error: string } | null>
 }
 
 export interface GoalOps {
@@ -65,7 +70,11 @@ export interface UndoOps {
 
 export interface AgentRouteDeps {
   /** Builds a Session for a task. The caller supplies the executor here, not this module. */
-  openSession(taskId: string, mode: Mode, goal: Goal): AgentSession
+  openSession(taskId: string, mode: Mode, goal: Goal, worktree?: Worktree, note?: string): AgentSession
+  /** Makes a git worktree and branch for a new task, or throws why not. Absent: tasks work in the project folder. */
+  newWorktree?: (title: string) => Promise<Worktree>
+  /** Opens a folder in the file manager. */
+  openFolder?: (path: string) => void
   /** Tasks kept from earlier runs. */
   restore?: () => readonly { id: string; goal: Goal; session: AgentSession }[]
   /** Builds the session of a new task that holds another's transcript up to and including message `upTo`. */
@@ -89,7 +98,7 @@ export interface AgentRouteDeps {
   /** Rewrites a typed prompt into a clearer one (Prettify prompt). Absent: the button says it is not available. */
   enhance?: (text: string) => Promise<string>
   /** Pull requests of a task (shown as the PR icon). Absent: none. */
-  pullRequests?: (taskId: string, messages: readonly Message[]) => readonly PullRequest[]
+  pullRequests?: (taskId: string, messages: readonly Message[], dir?: string) => readonly PullRequest[]
   /** Server-side log line for a failed request. The caller redacts it; this module never logs secrets itself. */
   log?: (line: string) => void
 }
@@ -186,7 +195,7 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
   const newId = deps.newId ?? randomUUID
   for (const t of deps.restore?.() ?? []) tasks.set(t.id, { ...t, mode: 'ask', turns: 0 })
 
-  const sum = (t: TaskRecord) => summary(t, deps.pullRequests?.(t.id, t.session.messages))
+  const sum = (t: TaskRecord) => summary(t, deps.pullRequests?.(t.id, t.session.messages, t.session.workRoot?.()))
 
   function lookup(id: string): TaskRecord | null {
     return tasks.get(id) ?? null
@@ -219,8 +228,12 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     return json(sum(task))
   }
 
-  function deleteTask(task: TaskRecord): Response {
+  async function deleteTask(task: TaskRecord, force: boolean): Promise<Response> {
     if (task.turns > 0 || task.session.busy?.()) return json({ error: 'This task is still working. Press Stop first.', code: 'busy' }, 409)
+    // Its worktree goes with it. A folder with uncommitted work stays until the person says to remove it anyway.
+    const kept = await task.session.release?.(force)
+    if (kept && 'dirty' in kept) return json({ error: `Its worktree has ${kept.dirty} uncommitted file${kept.dirty === 1 ? '' : 's'}. Deleting the task removes them from disk; the branch stays.`, code: 'worktree-dirty', dirty: kept.dirty }, 409)
+    if (kept) return json({ error: kept.error, code: 'worktree-kept' }, 409)
     task.session.remove?.()
     tasks.delete(task.id)
     return json({ ok: true })
@@ -235,7 +248,18 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     const effort = parseEffort(body.effort)
     const goal = deps.goal.createGoal(body.goal as GoalInput)
     const id = newId()
-    const session = deps.openSession(id, mode, goal)
+    // Work in: 'worktree' gives the task a folder and branch of its own. When that cannot be made it works in the project folder, and says so.
+    let worktree: Worktree | undefined
+    let note: string | undefined
+    if (body.workIn !== undefined && body.workIn !== 'worktree' && body.workIn !== 'folder') throw new InputError('workIn must be worktree or folder')
+    if (body.workIn === 'worktree' && deps.newWorktree) {
+      try {
+        worktree = await deps.newWorktree(goal.text)
+      } catch (err) {
+        note = `No worktree was made (${(err as Error).message.slice(0, 300)}). This task works in the project folder.`
+      }
+    }
+    const session = deps.openSession(id, mode, goal, worktree, note)
     if (effort) session.setEffort?.(effort)
     const task: TaskRecord = { id, mode, turns: 0, goal, session }
     tasks.set(id, task)
@@ -340,9 +364,11 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     return json({ ok: true })
   }
 
+  // Paths are shown relative to the folder the task works in: its worktree, else the project.
+  const rootOf = (t: TaskRecord) => t.session.workRoot?.() ?? deps.projectRoot
+
   // Journal paths are real paths; the project root may be a symlinked form of it (macOS /var -> /private/var).
-  function relative(summaryOut: ChangeSummary): ChangeSummary {
-    const root = deps.projectRoot
+  function relative(summaryOut: ChangeSummary, root = deps.projectRoot): ChangeSummary {
     if (!root) return summaryOut
     const prefixes = [...new Set([root, realpathOrSelf(root)])].map((r) => (r.endsWith('/') ? r : `${r}/`))
     const files = summaryOut.files.map((f) => {
@@ -353,9 +379,8 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
   }
 
   // An undo answer for the page: project paths made relative, also inside the reasons, which name the file.
-  function undoShown(result: UndoResult): UndoResult {
-    const root = deps.projectRoot
-    const summary = relative(result.summary)
+  function undoShown(result: UndoResult, root = deps.projectRoot): UndoResult {
+    const summary = relative(result.summary, root)
     if (!root || result.status === 'undone') return { ...result, summary }
     const prefixes = [...new Set([root, realpathOrSelf(root)])].map((r) => (r.endsWith('/') ? r : `${r}/`))
     const text = (t: string) => prefixes.reduce((out, pre) => out.split(pre).join(''), t)
@@ -369,7 +394,7 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
       if (task === '') throw new InputError('task query parameter required')
       if (!lookup(task)) return json({ error: 'unknown task' }, 404)
       const summaryOut = deps.undo.listChanges(deps.journalDir, task)
-      return json(relative(summaryOut))
+      return json(relative(summaryOut, rootOf(lookup(task)!)))
     }
     if (req.method === 'POST') {
       const body = await readJson(req)
@@ -377,13 +402,13 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
       const task = lookup(body.task)
       if (!task) return json({ error: 'unknown task' }, 404)
       if (task.session.busy?.()) {
-        return json({ status: 'refused', reason: 'This task is still working. Press Stop first.', summary: relative(deps.undo.listChanges(deps.journalDir, body.task)) }, 409)
+        return json({ status: 'refused', reason: 'This task is still working. Press Stop first.', summary: relative(deps.undo.listChanges(deps.journalDir, body.task), rootOf(task)) }, 409)
       }
       const result = deps.undo.undoTask(deps.journalDir, body.task)
       const skipped = result.status === 'undone' ? [] : (result.skipped ?? [])
       const left = new Set(skipped.map((k) => k.path))
-      if (result.status !== 'refused') task.session.undone?.(result.summary.files.filter((f) => !left.has(f.path)).map((f) => relative({ ...result.summary, files: [f] }).files[0].path))
-      return json(undoShown(result), result.status === 'refused' ? 409 : 200)
+      if (result.status !== 'refused') task.session.undone?.(result.summary.files.filter((f) => !left.has(f.path)).map((f) => relative({ ...result.summary, files: [f] }, rootOf(task)).files[0].path))
+      return json(undoShown(result, rootOf(task)), result.status === 'refused' ? 409 : 200)
     }
     return notAllowed()
   }
@@ -393,10 +418,11 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     const task = searchParams.get('task') ?? ''
     const path = searchParams.get('path') ?? ''
     if (task === '' || path === '') throw new InputError('task and path query parameters required')
-    if (!lookup(task)) return json({ error: 'unknown task' }, 404)
+    const found = lookup(task)
+    if (!found) return json({ error: 'unknown task' }, 404)
     // Only a file in this task's own change list: the path asked for is never opened as given.
     const changed = deps.undo.listChanges(deps.journalDir, task)
-    const at = relative(changed).files.findIndex((f) => f.path === path)
+    const at = relative(changed, rootOf(found)).files.findIndex((f) => f.path === path)
     const diff = at < 0 ? null : deps.undo.taskDiff?.(deps.journalDir, task, changed.files[at]!.path, deps.knownKeys?.() ?? [])
     return diff == null ? json({ error: 'this task did not change that file' }, 404) : json({ path, diff })
   }
@@ -438,7 +464,7 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     const msgMatch = /^\/api\/tasks\/([^/]+)\/messages$/.exec(pathname)
     const stopMatch = /^\/api\/tasks\/([^/]+)\/stop$/.exec(pathname)
     const modeMatch = /^\/api\/tasks\/([^/]+)\/mode$/.exec(pathname)
-    const markMatch = /^\/api\/tasks\/([^/]+)\/(fork|pin)$/.exec(pathname)
+    const markMatch = /^\/api\/tasks\/([^/]+)\/(fork|pin|open-folder)$/.exec(pathname)
     const taskMatch = /^\/api\/tasks\/([^/]+)$/.exec(pathname)
     const owned = pathname === '/api/tasks' || taskMatch !== null || pathname === '/api/diff' || msgMatch !== null || stopMatch !== null || modeMatch !== null || markMatch !== null || pathname === '/api/autopilot' || pathname === '/api/approvals' || pathname === '/api/undo' || pathname === '/api/enhance'
     if (!owned) return null
@@ -458,7 +484,7 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
         if (req.method !== 'POST' && req.method !== 'DELETE') return notAllowed()
         const task = lookup(taskMatch[1])
         if (!task) return json({ error: 'unknown task' }, 404)
-        if (req.method === 'DELETE') return deleteTask(task)
+        if (req.method === 'DELETE') return await deleteTask(task, searchParams.get('force') === '1')
         return await editTask(task, req)
       }
       if (pathname === '/api/diff') return diffRoute(req, searchParams)
@@ -485,6 +511,12 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
         if (req.method !== 'POST') return notAllowed()
         const task = lookup(markMatch[1]!)
         if (!task) return json({ error: 'unknown task' }, 404)
+        if (markMatch[2] === 'open-folder') {
+          const dir = task.session.workRoot?.()
+          if (!dir || !existsSync(dir) || !deps.openFolder) return json({ error: 'this task has no folder of its own to open' }, 404)
+          deps.openFolder(dir)
+          return json({ ok: true })
+        }
         return await (markMatch[2] === 'fork' ? forkTask : pinMessage)(task, req)
       }
       if (pathname === '/api/autopilot') {

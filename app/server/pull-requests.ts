@@ -1,5 +1,5 @@
-// Pull requests of a task, for the PR icon in the task list and the task details. The task's branch is the project's
-// current branch (tasks work in the project's checkout): `gh pr list --head <branch>` finds its pull requests. Pull
+// Pull requests of a task, for the PR icon in the task list and the task details. The task's branch is its own worktree's, else the project's
+// current branch (tasks without a worktree share the project's checkout): `gh pr list --head <branch>` finds its pull requests. Pull
 // request links the task itself printed are looked up with `gh pr view`. Answers come from a cache and are filled in
 // the background, so a request never waits on gh; the page asks again every few seconds. A missing or logged-out gh
 // fails quietly: links the task printed still show, without a state.
@@ -13,6 +13,8 @@ export interface PullRequest {
   title?: string
   /** The checkout branch this was found by (`gh pr list --head`); absent for links the task printed. */
   branch?: string
+  /** Found by the branch of the task's own worktree, so it is this task's. */
+  own?: boolean
 }
 
 const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g
@@ -64,9 +66,10 @@ export function createPullRequests(o: { repo: string; gh?: string; git?: string;
   }
   const list = (out: string | null) => (out === null ? null : (JSON.parse(out) as unknown[]).map(parse).filter((p): p is PullRequest => p !== null))
 
-  function branch(): string {
-    const b = cached('branch', async () => {
-      const out = await run(o.git ?? 'git', ['rev-parse', '--abbrev-ref', 'HEAD'], o.repo)
+  // The branch checked out in `dir`: the project's, or a task's own worktree.
+  function branch(dir: string): string {
+    const b = cached(`branch:${dir}`, async () => {
+      const out = await run(o.git ?? 'git', ['rev-parse', '--abbrev-ref', 'HEAD'], dir)
       return out === null ? null : [{ url: `branch:${out.trim()}` }]
     })[0]?.url.slice(7) ?? ''
     return TRUNK.has(b) ? '' : b
@@ -74,7 +77,7 @@ export function createPullRequests(o: { repo: string; gh?: string; git?: string;
 
   return {
     /** The pull requests of a task: those of the project's branch and the links the task printed. */
-    for(taskId: string, messages: readonly { role: string; content: string }[]): PullRequest[] {
+    for(taskId: string, messages: readonly { role: string; content: string }[], dir = o.repo): PullRequest[] {
       let s = seen.get(taskId)
       if (!s || s.n !== messages.length) {
         const urls = new Set<string>()
@@ -82,10 +85,10 @@ export function createPullRequests(o: { repo: string; gh?: string; git?: string;
         s = { n: messages.length, urls: [...urls].slice(-10) }
         seen.set(taskId, s)
       }
-      const b = branch()
-      const found = b ? cached(`head:${b}`, async () => list(await run(gh, ['pr', 'list', '--head', b, '--state', 'all', '--limit', '5', '--json', FIELDS], o.repo))) : []
+      const b = branch(dir)
+      const found = b ? cached(`head:${dir}:${b}`, async () => list(await run(gh, ['pr', 'list', '--head', b, '--state', 'all', '--limit', '5', '--json', FIELDS], dir))) : []
       const out = new Map<string, PullRequest>()
-      for (const p of found) out.set(p.url, { ...p, branch: b })
+      for (const p of found) out.set(p.url, { ...p, branch: b, ...(dir !== o.repo ? { own: true } : {}) })
       for (const url of s.urls) {
         const [p] = cached(`url:${url}`, async () => list(`[${(await run(gh, ['pr', 'view', url, '--json', FIELDS], o.repo)) ?? 'null'}]`))
         if (!out.has(url)) out.set(url, p ?? { url, number: Number(url.split('/').pop()) })

@@ -22,6 +22,7 @@ import { HIDDEN_REMOTE, listSkills, loadRemote, REMOTE_SOURCE, wantsRemote } fro
 import { startTerminal } from './terminal'
 import { serveFile, staticFor } from './static'
 import { handleChanges, handleGit } from './routes-git'
+import { createWorktree, isGitRepo, openFolder } from './worktrees'
 import { AGENT_NOTE, CLAUDE_MODELS, defaultSettings, listCatalog, listModels, loadSettings, presetOf, PRESETS, saveSettings, validateSettings, type Settings } from './provider-settings'
 
 export interface Deps {
@@ -173,6 +174,8 @@ export function start(port = 0, deps: Deps = {}) {
     knownKeys: () => savedKeys(),
     projectRoot: deps.projectRoot ?? process.cwd(),
     runTurn: runtime.runTurn,
+    newWorktree: isGitRepo(deps.projectRoot ?? process.cwd()) ? (title) => createWorktree(deps.projectRoot ?? process.cwd(), dataDir, title) : undefined,
+    openFolder,
     pullRequests: createPullRequests({ repo: deps.projectRoot ?? process.cwd(), gh: deps.gh }).for,
     // Claude on this computer has no plain chat call here, so Prettify needs a model with a key.
     enhance: (text) => (settings.active === 'claude-local' ? Promise.reject(Object.assign(new Error('Prettify needs a model with a key; Claude on this computer is not used for it.'), { code: 'enhance-unavailable' })) : enhancePrompt(chatFn, text)),
@@ -257,7 +260,7 @@ export function start(port = 0, deps: Deps = {}) {
             hasKey: preset.agent ? claude().installed() : (() => { try { return loadKey(keyPathFor(preset.keyFile)) !== null } catch { return false } })(),
             ...(preset.agent ? { agent: true, note: AGENT_NOTE, models: CLAUDE_MODELS, ...(claudeOn() ? { canTurnOff: !byFlag } : { off: true, pending: approval.aiLogin.state() === 'pending' }) } : {}),
           }))
-          return json({ hasKey: presetOf(a.id)?.agent ? true : loadKey(a.keyPath) !== null, active: a.id, model: a.model, baseUrl: a.baseUrl, providers, project: basename(deps.projectRoot ?? process.cwd()), ...(terminal ? { terminal: terminal.url } : {}) })
+          return json({ hasKey: presetOf(a.id)?.agent ? true : loadKey(a.keyPath) !== null, active: a.id, model: a.model, baseUrl: a.baseUrl, providers, project: basename(deps.projectRoot ?? process.cwd()), gitRepo: isGitRepo(deps.projectRoot ?? process.cwd()), ...(terminal ? { terminal: terminal.url } : {}) })
         }
         // The main page may ask for it; only the approval origin turns it on. Turning it off needs no card.
         if (pathname === '/api/ai-login' && req.method === 'POST') return json({ state: byFlag ? 'on' : approval.aiLogin.request() })
@@ -332,8 +335,10 @@ export function start(port = 0, deps: Deps = {}) {
           const r = counted(a, key, await chat({ baseUrl: a.baseUrl, key, model: a.model, messages: body.messages, maxTokens: body.maxTokens, fetch: deps.fetch }))
           return json({ text: redact(r.text, key), model: r.model }) // text only: no tools run in M0
         }
-        if (pathname === '/api/git') return handleGit(req, opts, { repo: deps.projectRoot ?? process.cwd() })
-        if (pathname === '/api/changes') return handleChanges(req, opts, { repo: deps.projectRoot ?? process.cwd(), knownKeys: savedKeys })
+        // ?task=<id>: the task's own worktree, else the project (ADR-146).
+        const repo = runtime.rootOf(new URL(req.url).searchParams.get('task') ?? '') ?? deps.projectRoot ?? process.cwd()
+        if (pathname === '/api/git') return handleGit(req, opts, { repo })
+        if (pathname === '/api/changes') return handleChanges(req, opts, { repo, knownKeys: savedKeys })
         if (pathname === '/') return serveFile('astryx.html', pageHeaders)
         return json({ error: 'not found' }, 404)
       } catch (e) {

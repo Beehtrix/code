@@ -6,7 +6,7 @@ import { deleteThread, loadThreads, saveThread, threadStamp, type Thread } from 
 import type { ChecklistItem, Goal } from '../../packages/core/src/goal'
 import type { Effort } from '../../packages/core/src/policy'
 import { randomUUID } from 'node:crypto'
-import { realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Mode } from '../../packages/core/src/gate'
 import { runAgent, type ChatFn } from '../../packages/core/src/loop'
@@ -20,7 +20,8 @@ import { TOOLS, SUBAGENT_TOOLS, CLEAN, afterResult, type TaintState } from '../.
 import { Session, type Message, type PendingApproval, type ToolCall as SessionCall } from '../../packages/core/src/session'
 import { createExecutor } from '../../packages/core/src/tools/executor'
 import { listChanges, taskDiff, undoTask } from '../../packages/core/src/undo'
-import { planOf, type ClaudeTurn } from './claude-agent'
+import { AgentError, planOf, type ClaudeTurn } from './claude-agent'
+import { removeWorktree, trusted, view, type Worktree } from './worktrees'
 import { CARD_MAX_CHARS } from './approval'
 import type { AgentSession } from './routes-agent'
 
@@ -241,6 +242,9 @@ export class TaskAgent implements AgentSession {
   private readonly folders: string[] = []
   // Folders of local skills the person loaded in this task (ADR-140): read-only, and only their own files.
   private readonly skillFolders = new Set<string>()
+  // The task's own worktree (ADR-146): the root of every tool, when it has one. `lost` says why a saved one cannot be used.
+  private wt: Worktree | undefined
+  private lost: string | undefined
 
   constructor(o: RuntimeOpts, id: string, mode: Mode, goal?: Goal, saved?: Thread & { stamp?: string | null }) {
     this.goal = goal
@@ -262,10 +266,11 @@ export class TaskAgent implements AgentSession {
     }
     const stopSignal = () => this.stopper?.signal
     const skillRoots = () => [...this.skillFolders]
+    const cwd = () => this.cwd
     this.exec = createExecutor({
       // Read when a command starts, so Stop ends it.
       env: {
-        root: o.root,
+        get root() { return cwd() },
         dataDir: o.dataDir,
         webFetch: { fetch: pinnedFetch },
         get signal() { return stopSignal() },
@@ -283,6 +288,10 @@ export class TaskAgent implements AgentSession {
     this.pinnedTask = saved.pinned === true
     this.startedWith = saved.pin
     this.outside = saved.outside === true
+    if (saved.worktree) {
+      this.wt = trusted(o.root, o.dataDir, saved.worktree) ?? undefined
+      if (!this.wt) this.lost = 'This task\'s worktree is not in a folder Flisk Code makes worktrees in, so it is not used. Delete the task, or start a new one.'
+    }
     this.spent = { input: saved.usage?.input ?? 0, output: saved.usage?.output ?? 0, cacheRead: saved.usage?.cacheRead ?? 0, cacheWrite: saved.usage?.cacheWrite ?? 0 }
     this.stamp = saved.stamp ?? null
     Object.assign(this.claudeSession, { id: saved.claude.id, started: saved.claude.started })
@@ -328,7 +337,7 @@ export class TaskAgent implements AgentSession {
       const clean = (s: string, own = false) => redact(s, keys, { guess: !own })
       const messages = this.session.messages.map((m) => ({ ...m, content: clean(m.content, m.role === 'user'), ...(m.detail ? { detail: clean(m.detail) } : {}) }))
       const goal = { ...this.goal, text: clean(this.goal.text, true), checklist: this.goal.checklist.map((i) => ({ ...i, label: clean(i.label, true) })) }
-      saveThread(this.o.dataDir, { id: this.fileId, root: realpathSync(this.o.root), goal, messages, claude: { ...this.claudeSession, seen: this.claudeRows }, running: this.running, createdAt: this.createdAt, archived: this.archived, pinned: this.pinnedTask, outside: this.outside, usage: this.spent, ...(this.startedWith ? { pin: this.startedWith } : {}), ...(this.title ? { title: clean(this.title, true) } : {}) })
+      saveThread(this.o.dataDir, { id: this.fileId, root: realpathSync(this.o.root), goal, messages, claude: { ...this.claudeSession, seen: this.claudeRows }, running: this.running, createdAt: this.createdAt, archived: this.archived, pinned: this.pinnedTask, outside: this.outside, usage: this.spent, ...(this.startedWith ? { pin: this.startedWith } : {}), ...(this.wt ? { worktree: this.wt } : {}), ...(this.title ? { title: clean(this.title, true) } : {}) })
       this.stamp = threadStamp(this.o.dataDir, this.fileId)
       this.unsaved = false
     } catch (e) {
@@ -408,14 +417,42 @@ export class TaskAgent implements AgentSession {
     this.effort = effort
   }
 
+  /** The folder the task's tools work in. */
+  private get cwd(): string {
+    return this.wt?.path ?? this.o.root
+  }
+
+  workRoot(): string | undefined {
+    return this.wt?.path ?? (this.lost ? join(this.o.dataDir, 'worktrees', 'unusable') : undefined)
+  }
+
+  // A new task's worktree, or the note that there is none. The first row of the transcript says where it works.
+  useWorktree(wt?: Worktree, note?: string): void {
+    this.wt = wt
+    const text = wt ? `Worktree ${view(wt).name}: branch ${wt.branch}, cut from ${wt.base === 'HEAD' ? "the checkout's HEAD (no default branch found)" : wt.base}. Folder: ${wt.path}` : note
+    if (text) this.say({ role: 'tool', content: text })
+  }
+
+  // Why this task cannot run in its folder, if it cannot.
+  private problem(): string | undefined {
+    if (this.lost) return this.lost
+    if (this.wt && !existsSync(this.wt.path)) return `The worktree folder of this task is gone (${this.wt.path}). Its branch ${this.wt.branch} is still in the repository: git worktree add can bring the folder back, or delete this task.`
+  }
+
+  // Takes this task's worktree away before the task is deleted. Null: nothing left, or the person agreed; else why not.
+  async release(force: boolean): Promise<{ dirty: number } | { error: string } | null> {
+    if (!this.wt || this.wt.shared) return null
+    return removeWorktree(this.o.root, this.o.dataDir, this.wt, force)
+  }
+
   // The thread's file goes for good, and nothing writes it again.
   remove(): void {
     this.deleted = true
     deleteThread(this.o.dataDir, this.fileId)
   }
 
-  meta(): { title?: string; archived: boolean; pinned?: boolean; usage: { input: number; output: number; cacheRead: number; cacheWrite: number } } {
-    return { usage: { ...this.spent }, ...(this.title ? { title: this.title } : {}), archived: this.archived, ...(this.pinnedTask ? { pinned: true } : {}) }
+  meta(): { title?: string; archived: boolean; pinned?: boolean; usage: { input: number; output: number; cacheRead: number; cacheWrite: number }; worktree?: ReturnType<typeof view> } {
+    return { usage: { ...this.spent }, ...(this.wt ? { worktree: view(this.wt) } : {}), ...(this.title ? { title: this.title } : {}), archived: this.archived, ...(this.pinnedTask ? { pinned: true } : {}) }
   }
 
   // An empty title takes the name away.
@@ -443,7 +480,7 @@ export class TaskAgent implements AgentSession {
   // and Claude a session of its own. What came from outside the project came along, so those marks do too.
   forkInto(id: string, upTo: number, goal: Goal): TaskAgent {
     const messages = this.session.messages.slice(0, upTo + 1).map((m) => ({ ...m }))
-    const copy = new TaskAgent(this.o, id, 'ask', goal, { id, root: this.o.root, goal, messages, claude: { id: randomUUID(), started: false, seen: 0 }, running: false, createdAt: Date.now(), outside: this.outside })
+    const copy = new TaskAgent(this.o, id, 'ask', goal, { id, root: this.o.root, goal, messages, claude: { id: randomUUID(), started: false, seen: 0 }, running: false, createdAt: Date.now(), outside: this.outside, ...(this.wt ? { worktree: { ...this.wt, shared: true } } : {}) })
     copy.taint = this.taint
     copy.keep()
     return copy
@@ -505,6 +542,7 @@ export class TaskAgent implements AgentSession {
         ].join('\n\n'),
         mode: this.session.mode,
         effort: this.effort,
+        root: this.cwd,
         folders: this.folders,
         say: (m) => this.say(m),
         changed: () => this.keep(),
@@ -534,6 +572,8 @@ export class TaskAgent implements AgentSession {
   }
 
   private async runOnce(): Promise<boolean> {
+    const stuck = this.problem()
+    if (stuck) throw new AgentError(stuck)
     // Pinned at the first turn: switching the active provider later does not move a running task.
     if (!this.startedWith && this.o.pinNow) { this.startedWith = this.o.pinNow(); this.keep() }
     const external = this.o.external?.(this.startedWith)
@@ -786,7 +826,7 @@ export class TaskAgent implements AgentSession {
     }
     // The card shows at most CARD_MAX_CHARS of a string, so a call with a longer one could be approved partly unseen.
     if (overCard(call.args)) return { note: `A value in it is over ${CARD_MAX_CHARS} characters, more than the approval card can show. Send it in smaller pieces.`, system: true }
-    const key = this.outside ? null : exactKey(call, this.o.root)
+    const key = this.outside ? null : exactKey(call, this.cwd)
     if (key !== null && this.grants.has(key)) {
       if (gone?.aborted) return false
       // Written first: if the log cannot be written, this throws and nothing runs.
@@ -818,19 +858,22 @@ export class TaskAgent implements AgentSession {
 }
 
 export interface AgentRuntime {
-  openSession(taskId: string, mode: Mode, goal?: Goal): TaskAgent
+  openSession(taskId: string, mode: Mode, goal?: Goal, worktree?: Worktree, note?: string): TaskAgent
   /** Threads from earlier runs. Each comes back in the asking mode (ADR-126). */
   restore(): { id: string; goal: Goal; session: TaskAgent }[]
   fork(from: string, taskId: string, upTo: number, goal: Goal): TaskAgent
   runTurn(taskId: string): Promise<boolean | void>
+  /** The folder a task works in when it is not the project's: its worktree, even when that folder is gone. */
+  rootOf(taskId: string): string | undefined
   undo: { listChanges: typeof listChanges; undoTask: typeof undoTask; taskDiff: typeof taskDiff }
 }
 
 export function createAgentRuntime(o: RuntimeOpts): AgentRuntime {
   const agents = new Map<string, TaskAgent>()
   return {
-    openSession: (taskId, mode, goal) => {
+    openSession: (taskId, mode, goal, worktree, note) => {
       const agent = new TaskAgent(o, taskId, mode, goal)
+      agent.useWorktree(worktree, note)
       agents.set(taskId, agent)
       return agent
     },
@@ -846,6 +889,7 @@ export function createAgentRuntime(o: RuntimeOpts): AgentRuntime {
       return agent
     },
     runTurn: async (taskId) => agents.get(taskId)?.run(),
+    rootOf: (taskId) => agents.get(taskId)?.workRoot(),
     undo: { listChanges, undoTask, taskDiff },
   }
 }

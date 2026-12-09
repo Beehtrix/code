@@ -60,6 +60,8 @@ export interface ClaudeTurn {
   prompt: string
   mode: Mode
   effort?: Effort
+  /** The folder this task works in: its own worktree (ADR-146). Absent: the project root. */
+  root?: string
   /** Real paths of other folders the person allowed for this task (ADR-135). In memory only. */
   folders: string[]
   say(message: Message): void
@@ -224,8 +226,8 @@ export function createClaudeAgent(o: ClaudeOpts) {
     return { version, auth: /^[\w. -]{1,40}$/.test(method) ? method : 'unknown', account: claudeAccount(status) }
   }
 
-  function checkRoot(): void {
-    const root = realpathSync(o.root)
+  function checkRoot(at: string): void {
+    const root = realpathSync(at)
     if ([home, homedir()].some((h) => isInside(root, safeReal(h)))) {
       throw new AgentError('Claude (this computer) does not run with your home folder, or a folder above it, as the project. Choose a project folder.')
     }
@@ -254,7 +256,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
         if (ev?.type !== 'system' || ev.subtype !== 'init') return null
         checked = true
         return hooked ? checkInit(ev, mcpFor(t)) : NO_HOOKS
-      }, t.signal, PREFLIGHT_TIMEOUT_MS)
+      }, t.signal, PREFLIGHT_TIMEOUT_MS, t.root)
       if (t.signal.aborted) return
       if (r.failure !== null) throw new AgentError(`${r.failure}.`)
       if (!hooked || !checked) throw new AgentError(`${NO_HOOKS}.`)
@@ -265,7 +267,8 @@ export function createClaudeAgent(o: ClaudeOpts) {
 
   /** One claude process. Null means the person allowed another folder, and the session must be started again with it. */
   async function work(bin: string, server: HookServer, settingsPath: string, model: string, t: ClaudeTurn, info: { version: string; auth: string; account: Account | null }, done: { ran: boolean; acted: boolean }): Promise<string | null> {
-    const where: Where = { root: o.root, dataDir: o.dataDir, maxChars: CARD_MAX_CHARS, mcp: mcpFor(t), folders: [...t.folders] }
+    const root = t.root ?? o.root
+    const where: Where = { root, dataDir: o.dataDir, maxChars: CARD_MAX_CHARS, mcp: mcpFor(t), folders: [...t.folders] }
     const asking = new Map<string, ReturnType<ClaudeTurn['approve']>>()
     const reopening = new Set<string>()
     const clean = (s: string) => redact(s, o.knownKeys?.() ?? [])
@@ -344,7 +347,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
       let auto = false
       if (v.kind === 'card') {
         const left = AbortSignal.any([gone, over.signal, t.signal])
-        const args = tool === 'Bash' ? { ...v.args, cwd: String(body.cwd ?? o.root) } : v.args
+        const args = tool === 'Bash' ? { ...v.args, cwd: String(body.cwd ?? root) } : v.args
         const yes = await t.approve({ id, name: tool, args }, left)
         if (left.aborted) return no('nobody is waiting for this call any more')
         if (typeof yes === 'object') return no(`the person did not approve it. They said what to do instead: ${yes.note}`)
@@ -372,7 +375,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
       if (tool === 'Bash') {
         const parent = uses.get(id)?.parent
         const about = clean(String((body.tool_input as { description?: unknown })?.description ?? '')).slice(0, 200)
-        const row: Message = { role: 'tool', content: clean(toolLine(tool, body.tool_input, o.root)), call: id, ...(about ? { about } : {}), ...(parent ? { parent } : {}) }
+        const row: Message = { role: 'tool', content: clean(toolLine(tool, body.tool_input, root)), call: id, ...(about ? { about } : {}), ...(parent ? { parent } : {}) }
         commands.set(id, row)
         t.say(row)
       }
@@ -430,7 +433,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
               const asked = clean(String(block.input?.prompt ?? '')).slice(0, 8000)
               // Agents started by one reply share its id, so the page can show them as one group.
               const batch = typeof ev.message.id === 'string' ? { batch: ev.message.id } : {}
-              t.say({ role: 'tool', content: clean(toolLine('Agent', block.input, o.root)), spawn: id, ...(asked ? { detail: asked } : {}), ...batch })
+              t.say({ role: 'tool', content: clean(toolLine('Agent', block.input, root)), spawn: id, ...(asked ? { detail: asked } : {}), ...batch })
             }
           }
         } else if (block.type === 'tool_result') {
@@ -464,7 +467,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
           if (!use || use.name === 'EndConversation') continue
           // A command that was refused keeps what it was for, so the row says it in plain words.
           const about = refused !== undefined && use.name === 'Bash' ? clean(String((use.input as { description?: unknown })?.description ?? '')).slice(0, 200) : ''
-          const row = { content: clean(toolLine(use.name, use.input, o.root, refused)) + failed, ...(about ? { about } : {}), ...(parent ? { parent } : {}) }
+          const row = { content: clean(toolLine(use.name, use.input, root, refused)) + failed, ...(about ? { about } : {}), ...(parent ? { parent } : {}) }
           if (commands.has(id)) ended(id, { ...row, detail: printed })
           else t.say({ role: 'tool', ...row, ...(printed ? { detail: printed } : {}) })
         }
@@ -483,7 +486,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
     let end: { code: number | null; failure: string | null }
     try {
       const args = claudeArgs({ model, settingsPath, sessionId, resume: resumed, effort: t.effort, version: info.version, addDirs: where.folders, ...mcpArgs(t, settingsPath) })
-      end = await launch(bin, args, claudeEnv(o.env, searchPath(), token), t.prompt, onLine, t.signal, o.timeoutMs ?? RUN_TIMEOUT_MS)
+      end = await launch(bin, args, claudeEnv(o.env, searchPath(), token), t.prompt, onLine, t.signal, o.timeoutMs ?? RUN_TIMEOUT_MS, root)
     } finally {
       over.abort()
       off()
@@ -526,7 +529,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
   async function run(model: string, t: ClaudeTurn): Promise<string> {
     if (process.platform === 'win32') throw new AgentError('Claude (this computer) runs on macOS and Linux only.')
     if (!definition.models.includes(model)) throw new AgentError(`Choose one of: ${definition.models.join(', ')}.`)
-    checkRoot()
+    checkRoot(t.root ?? o.root)
     const bin = locate()
     if (!bin) throw new AgentError(`Claude Code is not installed on this computer. Install it, run ${definition.signIn}, then try again.`)
     const stopped = () => {
