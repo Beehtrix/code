@@ -97,9 +97,9 @@ ${L}
 ${x}
 }`)}return h.push(...m),h.join(`
 
-`)}function Bwe(e,t,n,r,o){let a=[],s=G6(e,t,n,[...Object.entries(e.tokens),...r]);if(s!==null)a.push(s);if(e.components)K6(e.components,a,{resetInheritedPaddingSpecificity:!0,sink:n,location:t,darkPageSides:o}),X6(e.components,a),Y6(e.components,a);return a}function _we(e){let t=e?.heading;return t!==null&&typeof t==="object"&&!Array.isArray(t)}function kL(e,t,n){return`@media ${e} {
+`)}function _we(e,t,n,r,o){let a=[],s=G6(e,t,n,[...Object.entries(e.tokens),...r]);if(s!==null)a.push(s);if(e.components)K6(e.components,a,{resetInheritedPaddingSpecificity:!0,sink:n,location:t,darkPageSides:o}),X6(e.components,a),Y6(e.components,a);return a}function Fwe(e){let t=e?.heading;return t!==null&&typeof t==="object"&&!Array.isArray(t)}function kL(e,t,n){return`@media ${e} {
   @scope (${n}) to (${wL}) {
-${t.map(jwe).join(`
+${t.map(Hwe).join(`
 
 `)}
   }
@@ -117,9 +117,9 @@ ${u}
 
 `);i=`@scope (${o}) to (${a}) {
 ${u}
-}`}let l=Fwe(e,t);if(l.component)i=i?`${i}
+}`}let l=jwe(e,t);if(l.component)i=i?`${i}
 
-${l.component}`:l.component;let c=zwe(e,t);if(c)i=i?`${i}
+${l.component}`:l.component;let c=Bwe(e,t);if(c)i=i?`${i}
 
 ${c}`:c;return{prose:s,component:i}}Cb();ks();wa();i6();Nn();ze();var Gb={base:{k1xSpc:"xjp7ctv",kMwMTN:"x1tgivj0",kMv6JI:"x9ynric",kGuDYH:"xjm74w1",kLWn49:"xw6l6zx",$$css:!0},light:{kQNsl9:"x19aimcq",$$css:!0},dark:{kQNsl9:"xntwwlm",$$css:!0},system:{kQNsl9:"x108lcm5",$$css:!0},reducedMotion:{"--_astryx-reduced-motion":"x1e3mt4b",$$css:!0}},Kb=jt("ThemeNestingContext",1,!1);Kb.displayName="ThemeNestingContext";var o$=new Map,cK="@layer reset, astryx-base, astryx-theme;";function dK(e,t){let{prose:n,component:r}=QG(e),o=[];if(n){let a=document.createElement("style");a.setAttribute(ys("theme-prose"),e.name),a.setAttribute(ys("id"),t),a.textContent=`${cK}
 @layer reset {
@@ -142,8 +142,8 @@ and use the import lines it prints for the built .js and .css. A theme from an A
 `)n.push(a+1);let r=Array.from({length:n.length},()=>[]),o=0;for(let a of e){while(o<n.length-1&&a.start>=n[o+1])o++;let s=n[o];r[o].push({type:a.type,start:a.start-s,end:a.end-s})}return r}var tDe=`:root {
 ${Object.entries(gf).map(([e,t])=>`  ${e}: ${t};`).join(`
 `)}
-}`,nDe=`
-${tDe}
+}`,rDe=`
+${nDe}
 
 .astryx-code-block code::highlight(astryx-keyword),
 .astryx-codeeditor code::highlight(astryx-keyword) { color: var(--color-syntax-keyword); }
@@ -237,7 +237,7 @@ ${t.map((a,s)=>a.trim()===""?"":a.slice(n.has(s)?Id(a):o)).join(`
 `).includes(t))return n;return`${t}
 ${n}`}function qx(e,t,n,r){if(n.length)return{...e,[t]:{items:n,held:r}};let{[t]:o,...a}=e;return a}var Lme=(e,t,n)=>qx(e,t,[...e[t]?.items??[],n],e[t]?.held??!1);function n3(e,t,n,r){let o=e[t]?.items??[],a=o.findIndex((i)=>i.key>n.key),s=a<0?o.length:a;return qx(e,t,[...o.slice(0,s),n,...o.slice(s)],r||(e[t]?.held??!1))}var Ime=(e,t,n)=>e[t]?qx(e,t,e[t].items.filter((r)=>r.key!==n),e[t].held):e,r3=(e,t)=>e[t]&&!e[t].held?qx(e,t,e[t].items,!0):e;function Eme(e,t){let[n,...r]=e[t]?.items??[];return n?[qx(e,t,r,!1),n]:[e,void 0]}function Mme(e,t,n){let r=e[t]?.items.find((o)=>o.key===n);return r?[qx(e,t,e[t].items.filter((o)=>o.key!==n),!0),r]:[e,void 0]}var oF=(e,t,n)=>n||e[t]?.held===!1,Rme=(e)=>Object.values(e).some((t)=>!t.held);function Ame(e,t,n){let r=e,o=[];for(let[a,{items:s,held:i}]of Object.entries(e)){let l=t.find((c)=>c.id===a);if(i||!l||n.has(a)||l.working||l.canStop)continue;if(l.ended!=="ok"||l.archived)r=r3(r,a);else o.push({id:a,item:s[0]}),r=qx(r,a,s.slice(1),!1)}return{queues:r,send:o}}var G_e=3000,aF=[],On=new URLSearchParams(location.search).get("demo")==="1",Ar=(e,t={})=>fetch(e,{...t,credentials:"same-origin"}),Pme=window.webkit?.messageHandlers?.openApprovals,Zo=Pme?()=>Pme.postMessage(""):null,K_e=window.webkit?.messageHandlers?.unsent;async function Ome(){let e=location.hash.slice(1);if(On||e==="")return;history.replaceState(null,"",location.pathname),await fetch("/session",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({token:e}),credentials:"same-origin"}).catch(()=>null)}function X_e(e,t){let n=[...t??[]].reverse().find((o)=>o.role==="assistant"&&String(o.content??"").trim()!=="");if(!n)return null;let r=e?.title||"Reply";return{title:r,sub:"Document · Latest reply",markdown:`# ${r}
 
-${String(n.content)}`}}function Y_e(e){let t=[];for(let n of e.blocks)if(n.type==="h1")t.push(`# ${n.text}`);else if(n.type==="h2")t.push(`## ${n.text}`);else if(n.type==="p")t.push(n.text);else if(n.type==="ul")t.push(n.items.map((r)=>`- ${r}`).join(`
+${String(n.content)}`}}function Z_e(e){let t=[];for(let n of e.blocks)if(n.type==="h1")t.push(`# ${n.text}`);else if(n.type==="h2")t.push(`## ${n.text}`);else if(n.type==="p")t.push(n.text);else if(n.type==="ul")t.push(n.items.map((r)=>`- ${r}`).join(`
 `));else if(n.type==="ol")t.push(n.items.map((r,o)=>`${o+1}. ${r}`).join(`
 `));return t.join(`
 
