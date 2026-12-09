@@ -37,3 +37,6 @@ button.deny { background: transparent; color: var(--deny); border-color: var(--d
 .embedded .card { margin: 0; border: 0; border-radius: 0; }
 .embedded .card + .card { border-top: 1px solid var(--border); }
 .embedded pre { margin: 6px 0; }
+.s20-approval-field { margin: 6px 0; }
+.s20-approval-cwd { font-family: var(--mono); font-size: 0.8125rem; }
+.s20-approval-risk { font-size: 0.8125rem; }
