@@ -418,7 +418,16 @@ describe.skipIf(!posix)('work in another folder (ADR-135)', () => {
     await Bun.sleep(100)
     expect(readFileSync(join(other, 'app.tsx'), 'utf8')).toBe('attach: off\n')
     await a.decide(card, '/approve')
+    // Another folder entered the task: Autopilot no longer answers for the person, so the edit and the command ask too.
+    let done = false
+    void turn.then(() => { done = true })
+    for (let i = 0; i < 2; i++) {
+      const next = await a.nextCard()
+      expect(['Edit', 'Bash']).toContain((next.payload as any).tool)
+      await a.decide(next, '/approve')
+    }
     expect((await turn).status).toBe(201)
+    expect(done).toBe(true)
     expect(readFileSync(join(other, 'app.tsx'), 'utf8')).toBe('attach: on\n')
     expect(existsSync(join(other, 'ran.txt'))).toBe(true)
     // The secret file stays refused in the allowed folder.

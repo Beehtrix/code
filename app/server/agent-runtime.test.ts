@@ -541,6 +541,15 @@ describe('TaskAgent hosted turns', () => {
     expect(cards).toBe(1)
   })
 
+  test('autopilot asks again once another folder or web content entered the task', async () => {
+    let cards = 0
+    const agent = new TaskAgent({ chat: scripted([]), root: taintRoot, dataDir: taintData, approvals: { open: () => String(++cards), status: () => 'denied', autopilot: () => 'on' }, pollMs: 1 }, 'task-out', 'autopilot')
+    expect(await (agent as any).awaitApproval({ id: 'a', name: 'run_command', args: { argv: ['ls'] } })).toBe('auto')
+    ;(agent as any).outside = true
+    expect(await (agent as any).awaitApproval({ id: 'b', name: 'run_command', args: { argv: ['ls'] } })).toBe(false)
+    expect(cards).toBe(1)
+  })
+
   test('a saved thread is masked, belongs to its project, and forgets a rolled back message', () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'agent-rt-keep-'))
     const token = `ghp_${'A'.repeat(36)}`
