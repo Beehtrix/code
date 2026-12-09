@@ -425,7 +425,8 @@ function threadRows(rows) {
 }
 
 // What is open in a changed-files list, remembered per task. Key "" is the list itself, a path is one file's diff.
-function useOpen(task) {
+function useOpen(id, where) {
+  const task = `${id}/${where}`
   const [open, setOpen] = useState(() => readOpen(task))
   const [seen, setSeen] = useState(task)
   if (seen !== task) {
@@ -447,7 +448,7 @@ const diffsOf = (agent) => (path) => {
 
 function Thread({ agent, onOpen, onPaste }) {
   const { reading, toggle } = useReadAloud(agent.activeId)
-  const [opened, flip] = useOpen(agent.activeId)
+  const [opened, flip] = useOpen(agent.activeId, 'thread')
   if (!agent.activeId) return null
   const waiting = agent.approvals.find((a) => !a.expired)
   const busy = !agent.demo && !agent.lost && agent.active?.state === 'running'
@@ -937,7 +938,7 @@ function Preview({ agent, view, focus, sub, picked, files, changed, onOpen, onPa
 
 function Details({ agent, onOpen }) {
   const { git, goal, approvals } = agent
-  const [opened, flip] = useOpen(agent.activeId)
+  const [opened, flip] = useOpen(agent.activeId, 'details')
   const open = opened[''] === true
   // What git has not committed. The Changes tab shows the whole branch.
   const loose = git && !git.error ? git.rows : []
