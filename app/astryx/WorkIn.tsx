@@ -40,7 +40,7 @@ export function FolderChip({ agent, project }) {
 
 export function BranchChip({ agent }) {
   const wt = agent.active?.worktree
-  if (wt) return <span className="s20-branch-chip wt-branch" title={`${wt.detached ? 'Detached HEAD at' : 'Branch'} ${wt.branch}, read from ${wt.path}. Cut from ${wt.base}.`}><Badge label={wt.branch} icon={<Icon icon={WorktreeGlyph} size="sm" />} /></span>
+  if (wt) return <span className={`s20-branch-chip wt-branch${wt.missing ? ' is-gone' : ''}`} title={wt.missing ? `${wt.path}\nThis folder is gone. The branch ${wt.branch} is still in the repository.` : `${wt.detached ? 'Detached HEAD at' : 'Branch'} ${wt.branch}, read from ${wt.path}. Cut from ${wt.base}.`}><Badge label={wt.missing ? `folder gone: ${wt.branch}` : wt.branch} icon={<Icon icon={WorktreeGlyph} size="sm" />} /></span>
   if (!agent.branch) return null
   return <span className="s20-branch-chip" title="The branch currently checked out in this project's folder. This task has no worktree of its own, so it shares that checkout."><Badge label={`checkout: ${agent.branch}`} icon={<Icon icon={BranchGlyph} size="sm" />} /></span>
 }
