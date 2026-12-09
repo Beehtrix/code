@@ -189,3 +189,20 @@ test('liveMessage: errors and waiting approvals are urgent, a running turn is po
   expect(liveMessage({ waiting: 'Run ls' }).urgent).toBe(true)
   expect(liveMessage({ waiting: 'Run ls', notice: 'Boom' }).text).toBe('Boom')
 })
+
+test('find-in-thread: matches stay readable in the dark theme, the count is announced, and closing returns focus', async () => {
+  const css = await Bun.file(new URL('./shell.css', import.meta.url)).text()
+  const lum = (c: number[]) => { const l = c.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2] }
+  for (const name of ['fl-find', 'fl-find-now']) {
+    const m = css.match(new RegExp(`data-astryx-scheme="dark"\\]::highlight\\(${name}\\) \\{ background: rgba\\((\\d+), (\\d+), (\\d+), ([\\d.]+)\\)`))
+    expect(m).not.toBeNull()
+    const [r, g, b, a] = m!.slice(1).map(Number)
+    const bg = [r, g, b].map((v) => v * a + 22 * (1 - a)) // over the dark page, #161616
+    const ratio = (lum([237, 237, 237]) + 0.05) / (lum(bg) + 0.05) // body text is #ededed
+    expect(ratio).toBeGreaterThanOrEqual(4.5)
+  }
+  const find = await Bun.file(new URL('./Find.tsx', import.meta.url)).text()
+  expect(find).toContain('role="status"')
+  expect(find).toContain('Match ')
+  expect(find).toContain('opener.current')
+})

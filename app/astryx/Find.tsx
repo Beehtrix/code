@@ -14,6 +14,7 @@ export function Find({ taskId }) {
   const [at, setAt] = useState(0)
   const [count, setCount] = useState(0)
   const ranges = useRef([])
+  const opener = useRef(null)
   const mark = (list, cur) => {
     const h = globalThis.CSS?.highlights
     if (!h) return
@@ -26,6 +27,7 @@ export function Find({ taskId }) {
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'f' && !e.shiftKey) {
         e.preventDefault()
+        if (!document.querySelector('.fl-find')) opener.current = document.activeElement
         setOpen(true)
         setTimeout(() => document.querySelector('.fl-find input')?.select(), 0)
       }
@@ -51,13 +53,20 @@ export function Find({ taskId }) {
   useEffect(() => { setAt(0) }, [q, taskId])
   useEffect(() => () => mark([], 0), [])
   const step = (d) => count && setAt((a) => (a + d + count) % count)
-  const close = () => { setOpen(false); mark([], 0) }
+  // The box unmounts, so focus would fall to <body>: give it back to where it was, else the composer.
+  const close = () => {
+    setOpen(false)
+    mark([], 0)
+    const back = opener.current?.isConnected ? opener.current : document.querySelector('.fl-chat [contenteditable="true"], .fl-chat textarea')
+    requestAnimationFrame(() => back?.focus())
+  }
   if (!open) return null
   return (
     <HStack gap={1} vAlign="center" className="fl-find">
       <TextInput label="Find in thread" isLabelHidden size="sm" value={q} onChange={setQ} placeholder="Find in thread" hasAutoFocus autoComplete="off"
         onKeyDown={(e) => { if (e.key === 'Enter') step(e.shiftKey ? -1 : 1); if (e.key === 'Escape') close() }} />
       <Text type="supporting" color="secondary">{q ? (count ? `${Math.min(at, count - 1) + 1}/${count}` : 'No match') : ''}</Text>
+      <span className="fl-sr" role="status" aria-live="polite" aria-atomic="true">{q ? (count ? `Match ${Math.min(at, count - 1) + 1} of ${count}` : 'No match') : ''}</span>
       <Button label="Previous match" variant="ghost" size="sm" isIconOnly isDisabled={!count} icon={<Icon icon={ChevronUpIcon} size="sm" />} onClick={() => step(-1)} />
       <Button label="Next match" variant="ghost" size="sm" isIconOnly isDisabled={!count} icon={<Icon icon={ChevronDownIcon} size="sm" />} onClick={() => step(1)} />
       <Button label="Close find" variant="ghost" size="sm" isIconOnly icon={<Icon icon={XMarkIcon} size="sm" />} onClick={close} />
