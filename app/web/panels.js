@@ -512,6 +512,7 @@ export function renderGoal(goal, taskState = null) {
 // stores the totals and repaints the git card, so the Changes row always matches the files-changed card.
 let lastGit = null
 let changeTotals = { added: 0, removed: 0 }
+let changesFilesOpen = false
 
 // Git data has no endpoint yet, so callers pass null and the panel shows a placeholder.
 // Takes raw git data (branch, changes, commits) or the buildGitPanelView output from git-panel-mount.js.
@@ -667,11 +668,17 @@ export function renderChanges(summary) {
         el('span', { class: 'stat-del' }, `-${count(card.removed)}`),
         undo,
       ),
+      // Collapsed by default; the choice is kept across repaints of the same page.
       el(
-        'ul',
-        { class: 'file-list changes-list' },
-        card.files.map((f) =>
-          el('li', { class: 'change-row' }, fileChip(f.path), el('span', { class: 'stat-add' }, `+${count(f.added)}`), el('span', { class: 'stat-del' }, `-${count(f.removed)}`)),
+        'details',
+        { class: 'changes-files', open: changesFilesOpen, ontoggle: (e) => { changesFilesOpen = e.target.open === true } },
+        el('summary', { class: 'changes-files-summary muted small' }, el('span', { class: 'when-closed' }, 'Show files'), el('span', { class: 'when-open' }, 'Hide files'), icon('chevron', 'icon chevron')),
+        el(
+          'ul',
+          { class: 'file-list changes-list' },
+          card.files.map((f) =>
+            el('li', { class: 'change-row' }, fileChip(f.path), el('span', { class: 'stat-add' }, `+${count(f.added)}`), el('span', { class: 'stat-del' }, `-${count(f.removed)}`)),
+          ),
         ),
       ),
     ),
