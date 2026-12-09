@@ -232,3 +232,12 @@ test('usage is read only when both counts are valid; absent or garbage means non
   expect((await ask({ prompt_tokens: 12, completion_tokens: 3 })).usage).toEqual({ input: 12, output: 3 })
   for (const bad of [undefined, {}, { prompt_tokens: '12', completion_tokens: 3 }, { prompt_tokens: -1, completion_tokens: 3 }, { prompt_tokens: 1.5, completion_tokens: 3 }]) expect((await ask(bad)).usage).toBeUndefined()
 })
+test('an aborted signal cancels an in-flight request and is not retried', async () => {
+  const ctl = new AbortController()
+  let calls = 0
+  const hang = ((_u: any, init: any) => { calls++; return new Promise((_, rej) => init.signal.addEventListener('abort', () => rej(new Error('x')))) }) as unknown as typeof fetch
+  const p = chat({ baseUrl: 'https://x', key: 'k-12345678', model: 'm', messages: [], fetch: hang, signal: ctl.signal, attempts: 3, sleep: async () => {} })
+  ctl.abort()
+  await expect(p).rejects.toThrow('stopped')
+  expect(calls).toBe(1)
+})

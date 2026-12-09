@@ -111,6 +111,7 @@ import { UsagePage, fmtTokens } from './Usage'
 import { RepeatHint, ScheduleDialog, ScheduledPage, useRepeat, useRoutines } from './Scheduled'
 import { createKeyScreen } from '../web/key-screen.js'
 import { call } from '../web/api.js'
+import { escAction } from '../web/keyboard-wire.js'
 import { mergeDraft } from '../web/task-start.js'
 import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, toolCalls, turns, pickRows } from '../web/model.js'
 import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took } from './Steps'
@@ -1248,10 +1249,12 @@ export function App() {
   }
   useEffect(() => {
     const onKey = (e) => {
-      // Esc stops the running turn, unless something else (a menu, the model list) already took the key.
-      if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing && !agent.lost && agent.active?.canStop && !document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]')) {
+      // Esc stops the running turn, but not while typing; a run that changed files asks first.
+      const act = escAction(e, { canStop: !agent.lost && agent.active?.canStop, changed: agent.changes && !agent.changes.empty, menuOpen: !!document.querySelector('[role="dialog"], [role="menu"], [role="listbox"]') })
+      if (act) {
         e.preventDefault()
-        agent.stop()
+        if (act === 'stop') agent.stop()
+        else confirm.show({ title: 'Stop this task?', description: 'It already changed files. They stay as they are; Undo is still there afterwards.', actionLabel: 'Stop', onAction: () => { confirm.hide(); agent.stop() } })
         return
       }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n') {
@@ -1261,7 +1264,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [agent.select, agent.stop, agent.active?.canStop, agent.lost])
+  }, [agent.select, agent.stop, agent.active?.canStop, agent.lost, agent.changes])
 
   return (
     <Card variant="transparent" padding={0} className="fl-window"><AppShell contentPadding={0} sideNav={<Rail agent={agent} handleRef={railRef} onNewTask={newTask} onOpenKey={() => setKeyOpen(true)} onSkills={() => setSkillsOpen(true)} onScheduled={() => { setPage('scheduled'); routines.load() }} onUsage={() => setPage('usage')} usagePage={page === 'usage'} onLeavePage={() => setPage(null)} onConvert={convert} scheduled={page === 'scheduled'} routineCount={routines.routines.length} onRename={(task) => !agent.demo && setRenaming(task)} onDelete={deleteTasks} />}>

@@ -57,6 +57,8 @@ export interface ChatOpts {
   baseUrl: string; key: string; model: string; messages: Msg[]; tools?: ToolSpec[]
   maxTokens?: number; timeoutMs?: number; attempts?: number
   fetch?: typeof fetch
+  /** Aborts the request (and any retry wait): the Stop button. */
+  signal?: AbortSignal
   sleep?: (ms: number) => Promise<void>
   random?: () => number
 }
@@ -112,7 +114,10 @@ async function send(o: ChatOpts, body: unknown): Promise<Sent> {
     const ctl = new AbortController()
     let timedOut = false
     const timer = setTimeout(() => { timedOut = true; ctl.abort() }, o.timeoutMs ?? DEFAULT_TIMEOUT_MS)
-    const sent = { ctl, disarm: () => clearTimeout(timer), timedOut: () => timedOut }
+    const stop = () => ctl.abort()
+    if (o.signal?.aborted) stop()
+    else o.signal?.addEventListener('abort', stop, { once: true })
+    const sent = { ctl, disarm: () => { clearTimeout(timer); o.signal?.removeEventListener('abort', stop) }, timedOut: () => timedOut }
     try {
       const res = await f(`${o.baseUrl}/v1/chat/completions`, {
         method: 'POST',
@@ -122,15 +127,17 @@ async function send(o: ChatOpts, body: unknown): Promise<Sent> {
         signal: ctl.signal,
       })
       if (res.ok) return { ...sent, res }
-      clearTimeout(timer)
+      sent.disarm()
       err = statusError(res.status)
       retryAfter = retryAfterMs(res.headers.get('retry-after'))
     } catch {
-      clearTimeout(timer)
+      sent.disarm()
+      if (o.signal?.aborted) throw new InferenceError('network', 'inference request stopped')
       err = new InferenceError('network', timedOut ? 'inference request timed out' : 'inference network error')
     }
     if (n >= attempts || !RETRYABLE.has(err.kind)) throw err
     const backoff = BACKOFF_MS * 2 ** (n - 1) * (0.5 + random() / 2)
+    if (o.signal?.aborted) throw new InferenceError('network', 'inference request stopped')
     await sleep(retryAfter === undefined ? backoff : Math.max(backoff, retryAfter))
   }
 }

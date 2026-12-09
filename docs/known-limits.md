@@ -85,7 +85,7 @@ In Autopilot:
 - **A command can reach Flisk Code itself.** It runs as you, so it can read the app's data folder.
 - **One confirmation covers the launch.** After it, the main page can switch any task to Autopilot without asking again.
 - `web_fetch` still asks.
-- **Stop** exists for Claude (this computer). A turn of a hosted model has no Stop button; it ends after 6 steps, and switching to Co-pilot makes its next call ask.
+- **Stop** works for every model. For a hosted model it aborts the request in flight; a tool call already running is not interrupted. **Esc** also stops, but not while the cursor is in a text field, and a run that already changed files asks first. Undo waits until the turn has stopped.
 
 ### Model and provider
 

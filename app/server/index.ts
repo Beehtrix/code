@@ -104,12 +104,12 @@ export function start(port = 0, deps: Deps = {}) {
     usage.record({ provider: p.id, account: keyAccount(key, p.label), model: r.model || p.model, tokens: u ? { input: u.input, output: u.output, cacheRead: u.cached ?? 0, cacheWrite: 0 } : null })
     return r
   }
-  const chatFn: ChatFn = withTextTools(async ({ messages, tools }) => {
+  const chatFn: ChatFn = withTextTools(async ({ messages, tools, signal }) => {
     const p = activeProvider()
     const key = loadKey(p.keyPath)
     if (!key) throw Object.assign(new Error('no key'), { code: 'no-key' })
     if (!p.model) throw new Error('choose a model')
-    return counted(p, key, await chat({ baseUrl: p.baseUrl, key, model: p.model, messages, tools, fetch: deps.fetch, maxTokens: MAX_TOKENS_CAP, timeoutMs: 180_000 }))
+    return counted(p, key, await chat({ baseUrl: p.baseUrl, key, model: p.model, messages, tools, fetch: deps.fetch, maxTokens: MAX_TOKENS_CAP, timeoutMs: 180_000, signal }))
   })
   // Claude (this computer) is not a chat backend: the person's own claude runs the whole turn (ADR-125).
   let started: ReturnType<typeof createClaudeAgent> | undefined
