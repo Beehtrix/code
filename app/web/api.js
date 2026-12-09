@@ -102,6 +102,11 @@ export function sendMessage(fetchImpl, taskId, content, effort, images) {
   return call(fetchImpl, url, { method: 'POST', body: JSON.stringify(body) }).then(must)
 }
 
+// Prettify prompt: the server rewrites the typed text into a clearer one. Resolves to the new text.
+export function enhancePrompt(fetchImpl, text) {
+  return call(fetchImpl, '/api/enhance', { method: 'POST', body: JSON.stringify({ text }) }).then(must).then((b) => String(b.text ?? ''))
+}
+
 // Renames ({ title }) or archives ({ archived }) a task.
 export function updateTask(fetchImpl, taskId, patch) {
   return call(fetchImpl, `/api/tasks/${encodeURIComponent(taskId)}`, { method: 'POST', body: JSON.stringify(patch) }).then(must)

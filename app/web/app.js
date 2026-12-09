@@ -1,6 +1,6 @@
 // Static UI wiring for the agent shell: state, refresh cycle and event handlers.
 // Rendering lives in panels.js, DOM helpers in dom.js, server calls in api.js, view models in model.js.
-import { autopilotState, call, createTask, describeTurnError, getChanges, listApprovals, listMessages, listTasks, sendMessage, setTaskMode, undoTask } from './api.js'
+import { autopilotState, call, createTask, describeTurnError, enhancePrompt, getChanges, listApprovals, listMessages, listTasks, sendMessage, setTaskMode, undoTask } from './api.js'
 import { $, describeError, el, icon, setStatus } from './dom.js'
 import { DEMO_ACTIVE_ID, DEMO_BRANCH_CHIP, DEMO_CHANGES, DEMO_COMPOSER, DEMO_DOC, DEMO_GIT, DEMO_MESSAGES, demoAvatar, demoTasks } from './demo.js'
 import { isEffort } from './effort.js'
@@ -8,6 +8,7 @@ import { createKeyScreen } from './key-screen.js'
 import { bindModeControl } from './mode-control.js'
 import { wireKeyboard } from './keyboard-wire.js'
 import { mountGitPanel } from './git-panel-mount.js'
+import { createPrettify } from './prettify.js'
 import {
   renderApprovals,
   renderChanges,
@@ -263,6 +264,27 @@ function wire() {
     }
   }))
 
+  // Prettify prompt: rewrite the typed text, keep one undo step. Ctrl+P in the box does the same as the button.
+  const prettify = createPrettify({
+    box: $('composer-text'),
+    enhance: (text) => enhancePrompt(fetchImpl, text),
+    onStatus: (msg) => setStatus('composer-status', msg),
+    onBusy: (on) => {
+      $('prettify').disabled = on
+    },
+    onUndoChange: (on) => {
+      $('prettify-undo').hidden = !on
+    },
+  })
+  $('prettify').addEventListener('click', () => prettify.run())
+  $('prettify-undo').addEventListener('click', () => prettify.undo())
+  $('composer-text').addEventListener('keydown', (event) => {
+    if (event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'p') {
+      event.preventDefault()
+      prettify.run()
+    }
+  })
+
   $('composer').addEventListener('submit', singleFlight(async () => {
     const box = $('composer-text')
     const content = box.value.trim()
@@ -275,6 +297,7 @@ function wire() {
       const effortValue = $('effort')?.value
       const effort = isEffort(effortValue) ? effortValue : undefined
       box.value = ''
+      prettify.forget()
       setStatus('composer-status', '')
       try {
         await sendMessage(fetchImpl, state.activeId, content, effort)

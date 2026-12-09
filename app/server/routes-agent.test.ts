@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { createGoal, start } from '../../packages/core/src/goal'
 import type { PendingApproval } from '../../packages/core/src/session'
 import { approvalPayload } from './agent-runtime'
+import { cleanEnhanced, enhancePrompt, ENHANCER_SYSTEM } from './enhance'
 import { payloadHash } from './approval'
 import { type AgentSession, createAgentRoutes, MAX_MESSAGE_CHARS } from './routes-agent'
 
@@ -398,5 +399,29 @@ describe('how the last turn ended, for the queue in the page (ADR-142)', () => {
     expect(await turn(async () => { await call('/api/tasks/task-1/stop', 'POST', {}); end() })).toBe('halted')
     // A Stop belongs to the turn it stopped, not to the next one.
     expect(await turn(() => end(true))).toBe('ok')
+  })
+})
+
+
+const reply = (text: string) => async () => ({ text, toolCalls: [], model: 'm' })
+
+describe('enhancePrompt', () => {
+  test('sends the enhancer instruction with the typed text and no tools', async () => {
+    let seen: any
+    const out = await enhancePrompt(async (req) => ((seen = req), { text: 'Fix the login bug in auth.ts.', toolCalls: [], model: 'm' }), '  fix login  ')
+    expect(out).toBe('Fix the login bug in auth.ts.')
+    expect(seen.tools).toEqual([])
+    expect(seen.messages[0]).toEqual({ role: 'system', content: ENHANCER_SYSTEM })
+    expect(seen.messages[1]).toEqual({ role: 'user', content: 'fix login' })
+  })
+  test('strips a code fence or quotes around the answer', () => {
+    expect(cleanEnhanced('```\nDo it well.\n```')).toBe('Do it well.')
+    expect(cleanEnhanced('"Do it well."')).toBe('Do it well.')
+  })
+  test('keeps the original when the model answers with nothing', async () => {
+    expect(await enhancePrompt(reply('  '), 'fix it')).toBe('fix it')
+  })
+  test('refuses an empty prompt', async () => {
+    await expect(enhancePrompt(reply('x'), '   ')).rejects.toThrow()
   })
 })
