@@ -12,11 +12,13 @@ import { HStack, VStack } from '@astryxdesign/core/Stack'
 import { StatusDot } from '@astryxdesign/core/StatusDot'
 import { Text } from '@astryxdesign/core/Text'
 import { Timer } from '@astryxdesign/core/Timer'
-import { CheckCircleIcon, CheckIcon, ChevronRightIcon, MinusIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import { CheckCircleIcon, CheckIcon, ChevronRightIcon, ClipboardDocumentIcon, CommandLineIcon, MinusIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { planNow, agentState, chainRows, duration, foldRuns, commandFailure, pasteable, plural, stepGroups, stepSummary, toolCalls } from '../web/model.js'
 
 const SHORT = 8
 const link = (label, onClick, key) => <Button key={key} label={label} variant="ghost" size="sm" onClick={onClick} />
+// Small icon + label button with a tooltip: the command's own actions (Copy, Run in terminal tab, Paste into terminal).
+const s20Action = (label, tip, icon, onClick) => <Button key={label} label={label} tooltip={tip} variant="ghost" size="sm" className="s20-command-btn" icon={<Icon icon={icon} size="sm" />} onClick={onClick}>{label}</Button>
 const Line = ({ verb, text, call }) => (
   <span className="fl-line">
     <b>{verb}</b>
@@ -127,9 +129,9 @@ function Box({ call, live, folder, onOpen, onPaste, diffOf }) {
   if (call.name === 'Ran') {
     return (
       <Terminal command={call.target} about={call.about} output={call.data} folder={folder} state={call.running ? (live ? 'Running' : 'No result') : call.status === 'error' ? 'Failed' : 'Done'}>
-        {link('Copy command', () => navigator.clipboard.writeText(call.target))}
-        {link('Open in Terminal', () => onOpen('terminal', call.key))}
-        {onPaste && pasteable(call.target) && link('Paste into terminal', () => onPaste(call.target))}
+        {s20Action('Copy', 'Copy the command to the clipboard', ClipboardDocumentIcon, () => navigator.clipboard.writeText(call.target))}
+        {onPaste && s20Action('Run in terminal tab', 'Show this command in the Terminal panel', CommandLineIcon, () => onOpen('terminal', call.key))}
+        {onPaste && pasteable(call.target) && s20Action('Paste into terminal', 'Type the command into the terminal without running it', CommandLineIcon, () => onPaste(call.target))}
       </Terminal>
     )
   }

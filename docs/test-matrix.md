@@ -14,7 +14,7 @@ For agents: pick unticked boxes you can really run, run them, then tick. Do not 
 | A reply shows in the thread | `[~]` | `[ ]` | `[x]` owner, 2026-12-06 |
 | Tool calls fold into one group with a status per row | `[~]` | `[ ]` | `[~]` |
 | A command row opens to its output | `[~]` | `[ ]` | `[~]` |
-| "Open in Terminal" jumps to the panel | `[~]` | `[ ]` | `[ ]` |
+| "Run in terminal tab" jumps to the panel | `[~]` | `[ ]` | `[ ]` |
 | "Open in Files" selects the file | `[~]` | `[ ]` | `[ ]` |
 | "Paste into terminal", then Enter runs it | `[~]` | `[ ]` | `[x]` owner, 2026-12-06 |
 | The finished command's output lands in the chat box | `[~]` | `[ ]` | `[ ]` |

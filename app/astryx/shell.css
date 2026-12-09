@@ -431,6 +431,8 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-changes > :not(:first-child), .fl-changes > :not(:first-child) * { font-size: 12px !important; font-weight: 400 !important; }
 .fl-changes > :first-child, .fl-changes > :first-child * { font-weight: 500 !important; }
 .fl-term-actions .astryx-button { font-size: 12px !important; font-weight: 400 !important; color: var(--color-text-secondary) !important; }
+.fl-term-actions .s20-command-btn { color: var(--color-text-primary) !important; }
+.fl-term-actions .s20-command-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
 /* Usage page (ADR-145) */
 .fl-usage-table { width: 100%; border-collapse: collapse; font-size: 13px; }
