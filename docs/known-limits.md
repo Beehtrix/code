@@ -119,3 +119,4 @@ What is recorded is which subagents one reply started (Claude's own, or a provid
 - **Reporting.** [SECURITY.md](../SECURITY.md) asks reporters not to open a public issue. Its private reporting channel is still an owner placeholder.
 - **Stop and hosted models.** Stop ends a running command and starts nothing new. A model request already sent is left to end, and its answer is dropped. A `web_fetch` already running ends on its own.
 - **Allowed commands** (ADR-132) match the command line, not what it runs. A shell command that fetches from the network does not count as outside content.
+- **Incremental transcript poll.** The page asks only for messages after its second-to-last one. If the server truncates the transcript and it regrows past the held length between two polls, the page keeps its old copy of the overlapping tail until the next full fetch.
