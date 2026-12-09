@@ -2720,4 +2720,27 @@ html body .composer-row .composer-prettify-undo[hidden] {
 
 #change-summary .changes-files {
   margin: 0;
+
+.task-pr {
+  display: inline-flex;
+  flex: none;
+  margin-left: 4px;
+  color: var(--muted);
+}
+
+.task-pr-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.task-pr.pr-open {
+  color: #1a7f37;
+}
+
+.task-pr.pr-merged {
+  color: #8250df;
+}
+
+.task-pr.pr-closed {
+  color: #cf222e;
 }
