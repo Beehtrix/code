@@ -672,7 +672,7 @@ export function renderChanges(summary) {
       el(
         'details',
         { class: 'changes-files', open: changesFilesOpen, ontoggle: (e) => { changesFilesOpen = e.target.open === true } },
-        el('summary', { class: 'changes-files-summary muted small' }, 'Show files', icon('chevron', 'icon chevron')),
+        el('summary', { class: 'changes-files-summary muted small' }, el('span', { class: 'when-closed' }, 'Show files'), el('span', { class: 'when-open' }, 'Hide files'), icon('chevron', 'icon chevron')),
         el(
           'ul',
           { class: 'file-list changes-list' },

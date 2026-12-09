@@ -2688,6 +2688,24 @@ html body .transcript .message.user .message-text {
 #change-summary .changes-files-summary {
   padding: 6px 16px;
   cursor: pointer;
+  list-style: none;
+}
+
+#change-summary .changes-files-summary::-webkit-details-marker {
+  display: none;
+}
+
+#change-summary .changes-files-summary .when-open,
+#change-summary .changes-files[open] .changes-files-summary .when-closed {
+  display: none;
+}
+
+#change-summary .changes-files[open] .changes-files-summary .when-open {
+  display: inline;
+}
+
+#change-summary .changes-files[open] .changes-files-summary .chevron {
+  transform: rotate(180deg);
 }
 
 #change-summary .changes-files {
