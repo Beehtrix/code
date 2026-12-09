@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { saveKey } from '../../packages/core/src/keystore'
@@ -7,7 +7,7 @@ import { start } from './index'
 import type { GitRead } from '../../packages/core/src/git-panel'
 import { handleGit } from './routes-git'
 import { ASTRYX_STYLE_HASHES } from './static'
-import { claudeAccount, claudeLimits, createUsage, keyAccount } from './usage'
+import { claudeAccount, claudeLimits, createUsage, parseUsage, keyAccount } from './usage'
 
 const keyPath = join(mkdtempSync(join(tmpdir(), 'fcr-')), 'key')
 let sentAuth = ''
@@ -441,6 +441,23 @@ describe('token usage store (ADR-145)', () => {
     expect(statSync(join(dir, 'usage.json')).mode & 0o777).toBe(0o600)
     expect(createUsage(dir, () => now).report('all').totals.input).toBe(16)
   })
+  test('claude -p /usage text becomes the two windows, only in this computer\'s time zone, and the active login is named', () => {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    const now = new Date(2026, 11, 9, 20, 0).getTime()
+    const text = `You are using your subscription\n\nCurrent session: 19% used · resets Dec 9 at 10:29pm (${tz})\nCurrent week (all models): 81% used · resets Dec 12 at 12:59pm (${tz})\nCurrent week (Fable): 2% used · resets Dec 12 at 12:59pm (${tz})\n`
+    const l = parseUsage(text, now)!
+    expect(l.fiveHour).toEqual({ utilization: 0.19, resetsAt: new Date(2026, 11, 9, 22, 30).getTime() / 1000 })
+    expect(l.sevenDay).toEqual({ utilization: 0.81, resetsAt: new Date(2026, 11, 12, 13, 0).getTime() / 1000 })
+    // The exact time already known wins over the minute-precision text.
+    const exact = new Date(2026, 11, 9, 22, 30).getTime() / 1000 + 20
+    expect(parseUsage(text, now, { fiveHour: { utilization: 0.1, resetsAt: exact }, seenAt: 1 })!.fiveHour!.resetsAt).toBe(exact)
+    expect(parseUsage(text.replaceAll(tz, 'Mars/Base'), now)).toBeNull()
+    expect(parseUsage('Using an API key', now)).toBeNull()
+    const u = createUsage(mkdtempSync(join(tmpdir(), 'fcr-usage-')), () => now)
+    u.limit('a1', l)
+    u.setActive({ id: 'a1', label: 'a@x.test', plan: 'max', kind: 'login' })
+    expect(u.report('today').active).toEqual({ id: 'a1', label: 'a@x.test', plan: 'max' })
+  })
   test('limits are shown only while the window is still open, and only when well formed', () => {
     const now = Date.now()
     const u = createUsage(mkdtempSync(join(tmpdir(), 'fcr-usage-')), () => now)
@@ -518,6 +535,17 @@ describe('token usage store (ADR-145)', () => {
     expect((await fetch(s.url + '/api/usage')).status).toBeGreaterThanOrEqual(400)
     expect((await call('/api/usage?range=today', 'GET')).status).toBe(200)
     expect((await call('/api/usage?range=bogus', 'GET')).status).toBe(400)
+  })
+  test('POST /api/usage/refresh does not start claude while Claude (this computer) is off', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fcr-refresh-'))
+    const bin = join(dir, 'claude')
+    writeFileSync(bin, `#!/bin/sh\ntouch ${join(dir, 'ran')}\n`, { mode: 0o700 })
+    const off = start(0, { dataDir: dir, claude: { bin } })
+    try {
+      const res = await fetch(off.url + '/api/usage/refresh', { method: 'POST', headers: { authorization: `Bearer ${off.token}`, 'content-type': 'application/json', origin: off.url } })
+      expect(res.status).toBe(200)
+      expect(existsSync(join(dir, 'ran'))).toBe(false)
+    } finally { off.server.stop(true) }
   })
 })
 

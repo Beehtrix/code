@@ -17,7 +17,7 @@ import type { ChecklistItem } from '../../packages/core/src/goal'
 import type { Effort } from '../../packages/core/src/policy'
 import { startHookServer, type HookDecision, type HookServer } from './agent-hook'
 import { CARD_MAX_CHARS } from './approval'
-import { claudeAccount, claudeLimits, claudeUsage, type Account, type Tokens, type UsageStore } from './usage'
+import { claudeAccount, claudeLimits, parseUsage, claudeUsage, type Account, type Tokens, type UsageStore } from './usage'
 
 // A tool_result carries a string or a list of text blocks.
 const resultText = (content: unknown): string =>
@@ -543,6 +543,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
       throw e
     })
     if (!info) return stopped()
+    if (info.account) o.usage?.setActive(info.account)
     hooks ??= startHookServer()
     const settingsPath = join(settingsDir, `${randomUUID()}.json`)
     writeFileSync(settingsPath, JSON.stringify(hookSettings(hooks.port, attributed())), { mode: 0o600 })
@@ -582,6 +583,25 @@ export function createClaudeAgent(o: ClaudeOpts) {
     models: definition.models,
     installed: () => locate() !== null,
     run,
+    /**
+     * Refreshes the plan limits without a turn: `claude -p /usage` is a local command (no model call, no tokens). Only
+     * its text is read; nothing is sent to anything but claude itself. False when it is not installed or not readable.
+     */
+    async refreshLimits(): Promise<boolean> {
+      const bin = process.platform === 'win32' ? null : locate()
+      if (!bin || !o.usage) return false
+      const dir = join(o.dataDir, 'claude-agent')
+      mkdirSync(dir, { recursive: true, mode: 0o700 })
+      const ctl = new AbortController()
+      const info = await checkProgram(bin, dir, ctl.signal).catch(() => null)
+      if (!info?.account) return false
+      o.usage.setActive(info.account)
+      const lines: string[] = []
+      await launch(bin, ['-p', '/usage', '--no-session-persistence'], claudeEnv(o.env, searchPath()), '', (l) => (lines.push(l), null), ctl.signal, PREFLIGHT_TIMEOUT_MS, dir)
+      const l = parseUsage(lines.join('\n'), Date.now(), o.usage.previous(info.account.id))
+      if (l) o.usage.limit(info.account.id, l)
+      return l !== null
+    },
     /** Stops every claude process this server started, then the hook listener. */
     async shutdown(): Promise<void> {
       closing = true

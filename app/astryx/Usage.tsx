@@ -72,7 +72,7 @@ function Limit({ name, w }) {
 function Account({ acct, limit, onRemoved }) {
   const sum = acct.rows.reduce((s, r) => ({ ...s, input: s.input + r.input, output: s.output + r.output }), { input: 0, output: 0 })
   // An account whose every call reported nothing shows that, not a misleading "0 in / 0 out".
-  const none = acct.rows.every((r) => r.turns > 0 && r.unreported === r.turns)
+  const none = acct.rows.length > 0 && acct.rows.every((r) => r.turns > 0 && r.unreported === r.turns)
   return (
     <Card padding={4}>
       <VStack gap={3} hAlign="stretch">
@@ -82,7 +82,7 @@ function Account({ acct, limit, onRemoved }) {
             <Text type="supporting" color="secondary">{PROVIDERS[acct.provider] ?? acct.provider}</Text>
           </VStack>
           <HStack gap={2} vAlign="center">
-            <Text color="secondary">{none ? 'not reported' : `${fmtTokens(sum.input)} in / ${fmtTokens(sum.output)} out`}</Text>
+            <Text color="secondary">{none ? 'not reported' : acct.rows.length === 0 ? 'no tokens in this period' : `${fmtTokens(sum.input)} in / ${fmtTokens(sum.output)} out`}</Text>
             {acct.id.startsWith('key-') && !DEMO && <Button label="Remove" variant="ghost" onClick={async () => {
               if (!window.confirm(`Remove ${acct.label} and its usage history? This cannot be undone.`)) return
               const r = await fetchImpl(`/api/usage/account?id=${encodeURIComponent(acct.id)}`, { method: 'DELETE' }).catch(() => null)
@@ -91,7 +91,7 @@ function Account({ acct, limit, onRemoved }) {
             }} />}
           </HStack>
         </HStack>
-        <table className="fl-usage-table">
+        {acct.rows.length > 0 && <table className="fl-usage-table">
           <thead><tr><th>Model</th><th>Input</th><th>Output</th><th>Cache read / write</th><th>Turns</th></tr></thead>
           <tbody>
             {acct.rows.map((r) => (
@@ -102,7 +102,7 @@ function Account({ acct, limit, onRemoved }) {
             ))}
             {acct.rows.some((r) => r.unreported > 0) && <tr><td colSpan={5}><Text type="supporting" color="secondary">{acct.rows.reduce((n, r) => n + r.unreported, 0)} call(s) did not report tokens (not reported, not estimated).</Text></td></tr>}
           </tbody>
-        </table>
+        </table>}
         {limit && (
           <VStack gap={2} hAlign="stretch">
             {limit.fiveHour && <Limit name="5-hour limit" w={limit.fiveHour} />}
@@ -127,6 +127,8 @@ export function UsagePage() {
     if (!a) accounts.push((a = { key, provider: r.provider, label: r.accountLabel, plan: r.plan, id: r.accountId, rows: [] }))
     a.rows.push(r)
   }
+  // A login with plan limits but no tokens in this period still gets its card, so the limits are never hidden.
+  for (const [id, n] of Object.entries(report?.names ?? {})) if (!accounts.some((x) => x.id === id)) accounts.push({ key: `${n.provider}|${id}`, provider: n.provider, label: n.label, plan: n.plan, id, rows: [] })
   accounts.sort((x, y) => x.provider.localeCompare(y.provider) || x.label.localeCompare(y.label))
   const t = report?.totals
   return (
@@ -139,7 +141,7 @@ export function UsagePage() {
         <Selector label="Period" value={range} onChange={setRange} options={RANGES} width={160} />
       </HStack>
       {error && <Banner status="error" title="Could not load usage" description={error} />}
-      {t && accounts.length > 0 && <Text>{t.turns > 0 && t.unreported === t.turns ? 'Tokens not reported' : `${fmtTokens(t.input)} in / ${fmtTokens(t.output)} out`} across {t.turns} call(s)</Text>}
+      {t && t.turns > 0 && <Text>{t.turns > 0 && t.unreported === t.turns ? 'Tokens not reported' : `${fmtTokens(t.input)} in / ${fmtTokens(t.output)} out`} across {t.turns} call(s)</Text>}
       {!report && !error && <Text color="secondary">Loading usage...</Text>}
       {report && accounts.length === 0 && !error && <EmptyState icon={<Icon icon={ChartBarIcon} size="md" />} title="No usage in this period" description="Tokens are counted as tasks run." />}
       {accounts.map((a) => <Account key={a.key} acct={a} limit={report.limits?.[a.id]} onRemoved={reload} />)}

@@ -4693,3 +4693,12 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
    through below the box. An opaque dock hides it. */
 .fl-chat .astryx-chat-layout > :has(.astryx-chat-composer) { background: var(--color-background-surface); }
 .s20-composer-queue { border-radius: 999px; }
+
+/* Plan limits: ring in the composer footer, popover rows, banner above the composer. */
+.fl-lim-track { fill: none; stroke: currentColor; stroke-opacity: .25; stroke-width: 2.5 }
+.fl-lim-arc { fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round }
+.fl-lim-btn.is-near { color: #f59e0b !important }
+.fl-lim-btn.is-full { color: #ef4444 !important }
+.fl-lim-pop { padding: 12px }
+.fl-lim-row { display: flex; justify-content: space-between; align-items: center; gap: 8px }
+.fl-lim-banner { margin: 0 0 8px }
