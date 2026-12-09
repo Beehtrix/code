@@ -2,7 +2,7 @@
 // Kept in <dataDir>/routines.json. The timer lives in this process; nothing runs while the app is closed. A run that was
 // missed meanwhile happens once when the app is opened again, never once per missed slot. Times are this computer's.
 // A routine always starts its task in Co-pilot, so every change still waits for an approval card.
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { writeAtomic } from '../../packages/core/src/journal'
@@ -169,8 +169,32 @@ export function createRoutines(deps: RoutineDeps) {
 
   /** Starts what is due. Not awaited per routine: a long turn must not hold up the others. */
   function tick(): void {
+    if (!acquire()) return
     const at = now()
     for (const r of state.routines) if (r.enabled && !running.has(r.id) && !active.has(r.id) && !elsewhere(r) && nextRun(r.schedule, r.anchor) <= at) void start(r)
+  }
+
+  // One process per data folder runs the timer: a lock file holds its pid, and a dead or missing owner is taken over on a later tick.
+  const lockPath = join(deps.dataDir, 'routines.lock')
+  let holding = false
+  const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch (e) { return (e as { code?: string }).code === 'EPERM' } }
+  const acquire = (): boolean => {
+    if (holding) return true
+    for (let i = 0; i < 2; i++) {
+      try {
+        mkdirSync(deps.dataDir, { recursive: true, mode: 0o700 })
+        writeFileSync(lockPath, String(process.pid), { flag: 'wx', mode: 0o600 })
+        holding = true
+        process.once('exit', () => { try { rmSync(lockPath) } catch { /* gone */ } })
+        return true
+      } catch {
+        let owner = NaN
+        try { owner = Number(readFileSync(lockPath, 'utf8')) } catch { /* vanished: retry */ }
+        if (Number.isInteger(owner) && owner > 0 && owner !== process.pid && alive(owner)) return false
+        try { rmSync(lockPath) } catch { /* another process took it */ }
+      }
+    }
+    return false
   }
 
   const timer = deps.timer ? setInterval(tick, TICK_MS) : null

@@ -549,6 +549,21 @@ describe('routine routes and timer', () => {
     t.done()
   })
 
+  test('a live process holding the lock keeps this one from firing; a dead owner is taken over', async () => {
+    const t = routines()
+    await t.call('/api/routines', 'POST', { prompt: 'locked', schedule: daily })
+    t.clock.t = new Date(2026, 11, 12, 10, 0).getTime()
+    const lock = join(t.dir, 'routines.lock')
+    writeFileSync(lock, String(process.ppid))
+    t.tick()
+    expect(t.fired).toEqual([])
+    writeFileSync(lock, '2147483646')
+    t.tick()
+    expect(t.fired).toEqual(['locked'])
+    expect(readFileSync(lock, 'utf8')).toBe(String(process.pid))
+    t.done()
+  })
+
   test('turning a routine back on counts the next run from then, so it does not fire for the time it was off', async () => {
     const t = routines()
     const made = await t.call('/api/routines', 'POST', { prompt: 'p', schedule: daily, enabled: false })

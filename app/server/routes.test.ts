@@ -500,6 +500,20 @@ describe('token usage store (ADR-145)', () => {
     expect((await c('/api/usage/account?id=nope', 'DELETE')).status).toBe(404)
     r.server.stop(true)
   })
+  test('two processes on one folder add their counts instead of overwriting each other', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fcr-usage-'))
+    const t = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }
+    const a = claudeAccount({ email: 'a@x.test', orgId: 'o' })!
+    const one = createUsage(dir)
+    const two = createUsage(dir)
+    one.record({ provider: 'claude-local', account: a, model: 'm', tokens: t })
+    two.record({ provider: 'claude-local', account: a, model: 'm', tokens: t })
+    one.flush()
+    two.flush()
+    one.record({ provider: 'claude-local', account: a, model: 'm', tokens: t })
+    one.flush()
+    expect(createUsage(dir).report('all').totals).toMatchObject({ input: 30, turns: 3 })
+  })
   test('GET /api/usage needs the session and a known range', async () => {
     expect((await fetch(s.url + '/api/usage')).status).toBeGreaterThanOrEqual(400)
     expect((await call('/api/usage?range=today', 'GET')).status).toBe(200)

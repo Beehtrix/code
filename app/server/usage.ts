@@ -77,23 +77,52 @@ const empty = (): Bucket => ({ input: 0, output: 0, cacheRead: 0, cacheWrite: 0,
 
 export function createUsage(dataDir: string, now: () => number = Date.now) {
   const path = join(dataDir, 'usage.json')
-  let saved: Saved = { version: 1, accounts: {}, days: {}, limits: {} }
-  try {
-    const j = JSON.parse(readFileSync(path, 'utf8'))
-    if (j?.version === 1 && j.days && j.accounts && j.limits) saved = j
-  } catch { /* none yet, or unreadable: start empty */ }
+  const fresh = (): Saved => ({ version: 1, accounts: {}, days: {}, limits: {} })
+  const readDisk = (): Saved => {
+    try {
+      const j = JSON.parse(readFileSync(path, 'utf8'))
+      if (j?.version === 1 && j.days && j.accounts && j.limits) return j
+    } catch { /* none yet, or unreadable: start empty */ }
+    return fresh()
+  }
+  let saved = readDisk()
+  // What this process added since its last write. Two processes on one folder merge by adding deltas to a fresh read, never by rewriting a stale copy.
+  let pending = fresh()
   let timer: ReturnType<typeof setTimeout> | undefined
+  const gone = new Set<string>()
+  const dropAccount = (s: Saved, id: string) => {
+    delete s.accounts[id]
+    delete s.limits[id]
+    for (const [k, v] of Object.entries(s.aliases ?? {})) if (k === id || v === id) delete s.aliases![k]
+    for (const keys of Object.values(s.days)) for (const k of Object.keys(keys)) if (k.split('|')[1] === id) delete keys[k]
+  }
   const flush = () => {
     timer = undefined
     try {
       mkdirSync(dataDir, { recursive: true, mode: 0o700 })
-      writeAtomic(path, JSON.stringify(saved), 0o600)
+      const disk = readDisk()
+      // Removed accounts go from the fresh read first, so a pending delta never brings one back.
+      for (const id of gone) dropAccount(disk, id)
+      gone.clear()
+      Object.assign(disk.accounts, pending.accounts)
+      if (pending.aliases) Object.assign((disk.aliases ??= {}), pending.aliases)
+      for (const [d, keys] of Object.entries(pending.days)) {
+        for (const [k, b] of Object.entries(keys)) {
+          const t = ((disk.days[d] ??= {})[k] ??= empty())
+          for (const f of Object.keys(t) as (keyof Bucket)[]) t[f] += b[f]
+        }
+      }
+      for (const [id, l] of Object.entries(pending.limits)) if (l.seenAt >= (disk.limits[id]?.seenAt ?? 0)) disk.limits[id] = l
+      fold(disk)
+      writeAtomic(path, JSON.stringify(disk), 0o600)
+      saved = disk
+      pending = fresh()
     } catch {
       console.error('could not save token usage')
     }
   }
   const later = () => { timer ??= setTimeout(flush, 500) }
-  const fold = () => {
+  const fold = (saved: Saved) => {
     const cut = day(daysAgo(now(), KEEP_DAYS))
     const old = Object.keys(saved.days).filter((d) => d < cut && d !== 'before')
     for (const d of old) {
@@ -113,6 +142,7 @@ export function createUsage(dataDir: string, now: () => number = Date.now) {
     to = resolve(to)
     if (from === to || !saved.accounts[to]) return false
     ;(saved.aliases ??= {})[from] = to
+    ;(pending.aliases ??= {})[from] = to
     later()
     return true
   }
@@ -120,10 +150,9 @@ export function createUsage(dataDir: string, now: () => number = Date.now) {
   /** Drops an account with its rows, limits and aliases (a mistyped key). Other accounts are not touched. */
   function remove(id: string): boolean {
     if (!saved.accounts[id]) return false
-    delete saved.accounts[id]
-    delete saved.limits[id]
-    for (const [k, v] of Object.entries(saved.aliases ?? {})) if (k === id || v === id) delete saved.aliases![k]
-    for (const keys of Object.values(saved.days)) for (const k of Object.keys(keys)) if (k.split('|')[1] === id) delete keys[k]
+    dropAccount(saved, id)
+    dropAccount(pending, id)
+    gone.add(id)
     later()
     return true
   }
@@ -132,19 +161,21 @@ export function createUsage(dataDir: string, now: () => number = Date.now) {
   function record(r: { provider: string; account: Account; model: string; tokens: Tokens | null }): void {
     const { id: own, ...rest } = r.account
     const id = resolve(own)
+    const key = `${r.provider}|${id}|${short(r.model, 80) || 'unknown'}`
+    const d = day(now())
     // A key that continues another account is counted there, under that account's own label.
-    if (id === own || !saved.accounts[id]) saved.accounts[id] = { id, ...rest, provider: r.provider }
-    const today = (saved.days[day(now())] ??= {})
-    const b = (today[`${r.provider}|${id}|${short(r.model, 80) || 'unknown'}`] ??= empty())
-    b.turns++
-    if (!r.tokens) b.unreported++
-    else for (const f of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) b[f] += r.tokens[f]
-    fold()
+    if (id === own || !saved.accounts[id]) saved.accounts[id] = pending.accounts[id] = { id, ...rest, provider: r.provider }
+    for (const s of [saved, pending]) {
+      const b = ((s.days[d] ??= {})[key] ??= empty())
+      b.turns++
+      if (!r.tokens) b.unreported++
+      else for (const f of ['input', 'output', 'cacheRead', 'cacheWrite'] as const) b[f] += r.tokens[f]
+    }
     later()
   }
 
   function limit(accountId: string, l: Omit<Limits, 'seenAt'>): void {
-    saved.limits[accountId] = { ...l, seenAt: now() }
+    saved.limits[accountId] = pending.limits[accountId] = { ...l, seenAt: now() }
     later()
   }
 
