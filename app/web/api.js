@@ -188,6 +188,22 @@ export async function resetModes(fetchImpl) {
   await Promise.all(on.map((t) => setTaskMode(fetchImpl, t.id, 'ask')))
 }
 
+// Scheduled routines (ADR-144). A server from before this does not know the routes, so say what to do.
+const routes = (fetchImpl, url, init) => call(fetchImpl, url, init).then((r) => {
+  if (outdated(r)) throw new ApiError('Restart Flisk Code to use Scheduled.', 404)
+  return must(r)
+})
+const json = (method, body) => ({ method, body: JSON.stringify(body ?? {}) })
+
+// { routines, dismissed }: each routine carries nextRun (ms, or null when paused) and running.
+export const listRoutines = (fetchImpl) => routes(fetchImpl, '/api/routines')
+export const createRoutine = (fetchImpl, routine) => routes(fetchImpl, '/api/routines', json('POST', routine))
+export const updateRoutine = (fetchImpl, id, patch) => routes(fetchImpl, `/api/routines/${encodeURIComponent(id)}`, json('POST', patch))
+export const deleteRoutine = (fetchImpl, id) => routes(fetchImpl, `/api/routines/${encodeURIComponent(id)}`, { method: 'DELETE' })
+export const runRoutine = (fetchImpl, id) => routes(fetchImpl, `/api/routines/${encodeURIComponent(id)}/run`, json('POST'))
+// "Do not offer this again." The key is the normalized prompt from findRepeat.
+export const dismissRepeat = (fetchImpl, key) => routes(fetchImpl, '/api/routines/dismiss', json('POST', { key }))
+
 // Lists pending approvals for a task. Decisions are made on the approval origin, never here.
 export function listApprovals(fetchImpl, taskId) {
   const url = `/api/approvals?task=${encodeURIComponent(taskId)}`

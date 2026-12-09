@@ -13,6 +13,7 @@ import { createAgentRuntime } from './agent-runtime'
 import { AgentError, createClaudeAgent } from './claude-agent'
 import claudeLocal from '../connectors/claude-local.json'
 import { createAgentRoutes } from './routes-agent'
+import { createRoutines } from './routines'
 import { listSkills, loadRemote, REMOTE_SOURCE, wantsRemote } from './skills'
 import { startTerminal } from './terminal'
 import { serveFile, staticFor } from './static'
@@ -154,6 +155,27 @@ export function start(port = 0, deps: Deps = {}) {
     log: (line) => console.error(savedKeys().reduce((out, k) => redact(out, k), line)),
   })
 
+  // A routine starts a normal task through the same routes the page uses, always in Co-pilot (ADR-144).
+  const ask = async (method: string, path: string, body: unknown) => {
+    const res = (await agent(new Request(`http://127.0.0.1${path}`, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })))!
+    return { ok: res.ok, body: (await res.json().catch(() => ({}))) as { id?: string; error?: string } }
+  }
+  const routines = createRoutines({
+    dataDir,
+    timer: deps.keepThreads === true,
+    fire: async (r) => {
+      const made = await ask('POST', '/api/tasks', { goal: { text: r.prompt, budget: { unit: 'steps', ceiling: 20 } }, mode: 'ask' })
+      if (!made.ok || !made.body.id) return { error: made.body.error ?? 'The task could not be created.' }
+      const id = made.body.id
+      await ask('POST', `/api/tasks/${id}`, { title: `${r.name} (scheduled)`.slice(0, 200) })
+      // The turn can run for a long time and wait for approvals; its end is not this routine's business.
+      void ask('POST', `/api/tasks/${id}/messages`, { content: r.prompt }).then((sent) => {
+        if (!sent.ok) console.error(`scheduled routine ${r.id}: its task did not run: ${sent.body.error ?? 'failed'}`)
+      })
+      return { task: id }
+    },
+  })
+
   const terminal = deps.terminal
     ? startTerminal({ secret: randomBytes(24).toString('hex'), cwd: deps.projectRoot ?? process.cwd(), chatPort: () => opts.port })
     : null
@@ -180,6 +202,8 @@ export function start(port = 0, deps: Deps = {}) {
       }
       const routed = await agent(req)
       if (routed) return routed
+      const scheduled = await routines.handle(req)
+      if (scheduled) return scheduled
       try {
         if (pathname === '/api/skills' && req.method === 'GET') {
           const own = listSkills(skillsDir).map((s) => ({ ...s, source: 'local' }))
@@ -285,7 +309,7 @@ export function start(port = 0, deps: Deps = {}) {
     /** The link goes to the launcher's terminal only, like the approvals link. */
     terminal,
     /** Stops any claude process and shell this server started. */
-    shutdown: async () => { terminal?.server.stop(true); await started?.shutdown() },
+    shutdown: async () => { routines.stop(); terminal?.server.stop(true); await started?.shutdown() },
   }
 }
 
