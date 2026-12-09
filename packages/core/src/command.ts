@@ -140,7 +140,7 @@ export interface RunResult {
 }
 
 // A child has no terminal and no one to answer: git, gh and ssh must fail at once instead of waiting for input.
-const NO_PROMPT = {
+export const NO_PROMPT = {
   GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never', GH_PROMPT_DISABLED: '1', GIT_ASKPASS: 'true', SSH_ASKPASS: 'true',
   GIT_SSH_COMMAND: 'ssh -o BatchMode=yes -o ConnectTimeout=20', GIT_EDITOR: 'true', GIT_PAGER: 'cat', PAGER: 'cat',
 }

@@ -80,7 +80,7 @@ export async function runCommandTool(input: RunCommandInput, opts: RunCommandOpt
     const r: RunResult = await run(input.argv, { root: opts.root, signal: ctl.signal, source: opts.source })
     const cap = opts.maxOutputBytes ?? DEFAULT_OUTPUT_BYTES
     const out = capText(r.stdout, cap)
-    const err = capText(timedOut ? `${r.stderr}\n${TIMEOUT_NOTE}` : r.stderr, cap)
+    const err = capText(timedOut ? (r.stderr ? `${r.stderr.replace(/\n?$/, "\n")}${TIMEOUT_NOTE}` : TIMEOUT_NOTE) : r.stderr, cap)
     return {
       ok: true,
       code: r.code,
