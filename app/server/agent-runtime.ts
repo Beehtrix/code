@@ -82,6 +82,8 @@ export interface ApprovalPort {
 /** An outside agent that runs the whole turn itself, behind the same approval cards. Returns its answer text. */
 export type ExternalTurn = (turn: ClaudeTurn) => Promise<string>
 
+export interface Pin { provider: string; model: string }
+
 export interface RuntimeOpts {
   /** The person's own skills folder (ADR-129). Unset: /name is sent as typed. */
   skillsDir?: string | string[]
@@ -97,7 +99,11 @@ export interface RuntimeOpts {
   pollMs?: number
   maxSteps?: number
   /** Non-null when the active provider is an outside agent. Read at the start of every turn. */
-  external?: () => ExternalTurn | null
+  external?: (pin?: Pin) => ExternalTurn | null
+  /** The provider and model a new task starts with. The task keeps them for its whole life. */
+  pinNow?: () => Pin
+  /** The chat function for a pinned provider and model. Without it `chat` is used. */
+  chatFor?: (pin: Pin) => ChatFn
   /** Keep threads on disk and bring them back at the next start (ADR-131). */
   keepThreads?: boolean
 }
@@ -203,6 +209,7 @@ export class TaskAgent implements AgentSession {
   private title: string | undefined
   private archived = false
   private pinnedTask = false
+  private startedWith: Pin | undefined
   private deleted = false
   // Exact commands the person allowed for this task. In memory only: a restart forgets them.
   private readonly grants = new Set<string>()
@@ -254,6 +261,7 @@ export class TaskAgent implements AgentSession {
     this.title = saved.title
     this.archived = saved.archived === true
     this.pinnedTask = saved.pinned === true
+    this.startedWith = saved.pin
     this.outside = saved.outside === true
     this.spent = { input: saved.usage?.input ?? 0, output: saved.usage?.output ?? 0, cacheRead: saved.usage?.cacheRead ?? 0, cacheWrite: saved.usage?.cacheWrite ?? 0 }
     this.stamp = saved.stamp ?? null
@@ -300,7 +308,7 @@ export class TaskAgent implements AgentSession {
       const clean = (s: string, own = false) => redact(s, keys, { guess: !own })
       const messages = this.session.messages.map((m) => ({ ...m, content: clean(m.content, m.role === 'user'), ...(m.detail ? { detail: clean(m.detail) } : {}) }))
       const goal = { ...this.goal, text: clean(this.goal.text, true), checklist: this.goal.checklist.map((i) => ({ ...i, label: clean(i.label, true) })) }
-      saveThread(this.o.dataDir, { id: this.fileId, root: realpathSync(this.o.root), goal, messages, claude: { ...this.claudeSession, seen: this.claudeRows }, running: this.running, createdAt: this.createdAt, archived: this.archived, pinned: this.pinnedTask, outside: this.outside, usage: this.spent, ...(this.title ? { title: clean(this.title, true) } : {}) })
+      saveThread(this.o.dataDir, { id: this.fileId, root: realpathSync(this.o.root), goal, messages, claude: { ...this.claudeSession, seen: this.claudeRows }, running: this.running, createdAt: this.createdAt, archived: this.archived, pinned: this.pinnedTask, outside: this.outside, usage: this.spent, ...(this.startedWith ? { pin: this.startedWith } : {}), ...(this.title ? { title: clean(this.title, true) } : {}) })
       this.stamp = threadStamp(this.o.dataDir, this.fileId)
       this.unsaved = false
     } catch (e) {
@@ -506,7 +514,9 @@ export class TaskAgent implements AgentSession {
   }
 
   private async runOnce(): Promise<boolean> {
-    const external = this.o.external?.()
+    // Pinned at the first turn: switching the active provider later does not move a running task.
+    if (!this.startedWith && this.o.pinNow) { this.startedWith = this.o.pinNow(); this.keep() }
+    const external = this.o.external?.(this.startedWith)
     if (external) return this.runExternal(external)
     const snapshot = [...this.history]
     this.history.push(...this.pendingUser.splice(0).map(wire))
@@ -605,7 +615,7 @@ export class TaskAgent implements AgentSession {
 
   // The chat function, adding what each reply reports to this task. A reply with no usage adds nothing.
   private readonly counted: ChatFn = async (req) => {
-    const r = await this.o.chat(req)
+    const r = await (this.startedWith && this.o.chatFor ? this.o.chatFor(this.startedWith) : this.o.chat)(req)
     if (r.usage) this.spend({ input: r.usage.input, output: r.usage.output, cacheRead: r.usage.cached ?? 0, cacheWrite: 0 })
     return r
   }

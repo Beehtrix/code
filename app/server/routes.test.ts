@@ -473,6 +473,33 @@ describe('token usage store (ADR-145)', () => {
     expect(r.rows.length).toBe(2)
     expect(r.totals).toMatchObject({ input: 20, output: 10, cacheRead: 6, turns: 3, unreported: 1 })
   })
+  test('a rotated key keeps its usage account only when told; a key and an account can be removed', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fcr-rot-'))
+    const r = start(0, { keyPath: join(dir, 'key'), fetch: fakeFetch, dataDir: dir })
+    const c = (path: string, method: string, body?: unknown) => fetch(r.url + path, { method, headers: { authorization: `Bearer ${r.token}`, 'content-type': 'application/json', origin: r.url }, body: body ? JSON.stringify(body) : undefined })
+    const rows = async () => ((await (await c('/api/usage?range=all', 'GET')).json()) as any).rows.map((x: any) => x.accountId)
+    const chat = () => c('/api/chat', 'POST', { messages: [{ role: 'user', content: 'hi' }] })
+    await c('/api/key', 'PUT', { key: 'first-key-123456' })
+    await chat()
+    const first = keyAccount('first-key-123456', 'Flisk inference').id
+    expect(await rows()).toEqual([first])
+    // Same account: the new key counts into the old account.
+    expect(await (await c('/api/key', 'PUT', { key: 'second-key-123456', sameAccount: true })).json()).toEqual({ ok: true, sameAccount: true })
+    await chat()
+    expect(await rows()).toEqual([first])
+    // Not said: a new account, and a mistyped one can be removed unless a saved key still counts into it.
+    await c('/api/key', 'PUT', { key: 'typo-key-123456' })
+    await chat()
+    const typo = keyAccount('typo-key-123456', 'Flisk inference').id
+    expect((await rows()).sort()).toEqual([first, typo].sort())
+    expect((await c(`/api/usage/account?id=${typo}`, 'DELETE')).status).toBe(409)
+    expect((await c('/api/key?provider=flisk', 'DELETE')).status).toBe(200)
+    expect((await c('/api/status', 'GET').then((x) => x.json()) as any).hasKey).toBe(false)
+    expect((await c(`/api/usage/account?id=${typo}`, 'DELETE')).status).toBe(200)
+    expect(await rows()).toEqual([first])
+    expect((await c('/api/usage/account?id=nope', 'DELETE')).status).toBe(404)
+    r.server.stop(true)
+  })
   test('GET /api/usage needs the session and a known range', async () => {
     expect((await fetch(s.url + '/api/usage')).status).toBeGreaterThanOrEqual(400)
     expect((await call('/api/usage?range=today', 'GET')).status).toBe(200)

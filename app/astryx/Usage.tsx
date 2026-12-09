@@ -3,6 +3,7 @@
 // provider reported. A call with no usage is shown as "not reported", never estimated. Plan limits appear only when
 // Claude Code itself reported them, with the time it did.
 import { useCallback, useEffect, useState } from 'react'
+import { Button } from '@astryxdesign/core/Button'
 import { Banner } from '@astryxdesign/core/Banner'
 import { Card } from '@astryxdesign/core/Card'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
@@ -50,7 +51,7 @@ export function useUsage(range) {
     const timer = setInterval(load, REFRESH_MS)
     return () => clearInterval(timer)
   }, [load])
-  return state
+  return { ...state, reload: load }
 }
 
 const when = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -68,7 +69,7 @@ function Limit({ name, w }) {
   )
 }
 
-function Account({ acct, limit }) {
+function Account({ acct, limit, onRemoved }) {
   const sum = acct.rows.reduce((s, r) => ({ ...s, input: s.input + r.input, output: s.output + r.output }), { input: 0, output: 0 })
   return (
     <Card padding={4}>
@@ -78,7 +79,15 @@ function Account({ acct, limit }) {
             <Text weight="semibold">{acct.label}{acct.plan ? ` (${acct.plan})` : ''}</Text>
             <Text type="supporting" color="secondary">{PROVIDERS[acct.provider] ?? acct.provider}</Text>
           </VStack>
-          <Text color="secondary">{fmtTokens(sum.input)} in / {fmtTokens(sum.output)} out</Text>
+          <HStack gap={2} vAlign="center">
+            <Text color="secondary">{fmtTokens(sum.input)} in / {fmtTokens(sum.output)} out</Text>
+            {acct.id.startsWith('key-') && !DEMO && <Button label="Remove" variant="ghost" onClick={async () => {
+              if (!window.confirm(`Remove ${acct.label} and its usage history? This cannot be undone.`)) return
+              const r = await fetchImpl(`/api/usage/account?id=${encodeURIComponent(acct.id)}`, { method: 'DELETE' }).catch(() => null)
+              if (!r?.ok) window.alert((await r?.json().catch(() => null))?.error ?? 'Could not remove it.')
+              onRemoved()
+            }} />}
+          </HStack>
         </HStack>
         <table className="fl-usage-table">
           <thead><tr><th>Model</th><th>Input</th><th>Output</th><th>Cache read / write</th><th>Turns</th></tr></thead>
@@ -106,7 +115,7 @@ function Account({ acct, limit }) {
 
 export function UsagePage() {
   const [range, setRange] = useState('today')
-  const { report: loaded, error } = useUsage(range)
+  const { report: loaded, error, reload } = useUsage(range)
   const report = loaded && (DEMO || loaded.range === range) ? loaded : null
   // Provider, then account: one login or key is one card. The same email on two providers would not merge.
   const accounts = []
@@ -131,7 +140,7 @@ export function UsagePage() {
       {t && accounts.length > 0 && <Text>{fmtTokens(t.input)} in / {fmtTokens(t.output)} out across {t.turns} call(s)</Text>}
       {!report && !error && <Text color="secondary">Loading usage...</Text>}
       {report && accounts.length === 0 && !error && <EmptyState icon={<Icon icon={ChartBarIcon} size="md" />} title="No usage in this period" description="Tokens are counted as tasks run." />}
-      {accounts.map((a) => <Account key={a.key} acct={a} limit={report.limits?.[a.id]} />)}
+      {accounts.map((a) => <Account key={a.key} acct={a} limit={report.limits?.[a.id]} onRemoved={reload} />)}
     </VStack>
   )
 }

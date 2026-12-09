@@ -1000,7 +1000,9 @@ function ProviderPanel({ status, setStatus, onSaved }) {
     setMessage('')
     try {
       if (keyValue.trim() !== '') {
-        const r = await call(keyFetch, '/api/key', { method: 'PUT', body: JSON.stringify({ key: keyValue, provider: tab }) })
+        // Replacing a saved key: the usage account follows only if the person says the new key is the same account.
+        const sameAccount = !!current?.hasKey && window.confirm('Is this a new key for the same account? OK keeps its token usage together. Cancel counts it as a different account.')
+        const r = await call(keyFetch, '/api/key', { method: 'PUT', body: JSON.stringify({ key: keyValue, provider: tab, sameAccount }) })
         if (!r?.ok) { setMessage('That does not look like a valid key. Check for missing or extra characters.'); return }
         setKeyValue('')
       }
@@ -1017,6 +1019,13 @@ function ProviderPanel({ status, setStatus, onSaved }) {
 
   const modelOptions = (models[tab] && models[tab].length ? models[tab] : []).concat(draft.model && !(models[tab] ?? []).includes(draft.model) ? [draft.model] : [])
   const isActive = status?.active === tab
+  const removeKey = async () => {
+    if (!window.confirm(`Remove the saved ${current.label} key? Tasks already running on it will stop being able to call it.`)) return
+    const r = await call(keyFetch, `/api/key?provider=${encodeURIComponent(tab)}`, { method: 'DELETE' }).catch(() => null)
+    if (!r?.ok) { setMessage('Could not remove the key. Try again.'); return }
+    setModels((m) => ({ ...m, [tab]: undefined }))
+    onSaved()
+  }
   const turnOff = async () => {
     const r = await call(keyFetch, '/api/ai-login', { method: 'DELETE' }).catch(() => null)
     if (!r?.ok) { setMessage('Could not turn it off. Try again.'); return }
@@ -1060,6 +1069,7 @@ function ProviderPanel({ status, setStatus, onSaved }) {
       </Card>
       {message && <Text color="secondary">{message}</Text>}
       <HStack gap={2} hAlign="end">
+        {!current?.agent && current?.hasKey && <Button label="Remove key" variant="ghost" onClick={removeKey} />}
         {current?.canTurnOff && <Button label={`Turn off ${current.label}`} variant="ghost" onClick={turnOff} />}
         <Button label="Save" variant="primary" isDisabled={busy || !!current?.off} isLoading={busy} onClick={save} />
       </HStack>

@@ -28,6 +28,8 @@ export interface Thread {
   outside?: boolean
   /** Tokens this task has spent, as its providers reported them. Absent in older files. */
   usage?: { input: number; output: number; cacheRead: number; cacheWrite: number }
+  /** The provider and model this task started with. A later switch of the active provider does not change it. */
+  pin?: { provider: string; model: string }
 }
 
 const n = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : 0)
@@ -79,7 +81,7 @@ export function loadThreads(dataDir: string, root: string): (Thread & { stamp: s
         for (const m of [...messages]) if (m.spawn && !ended.has(m.spawn)) messages.push({ role: 'tool', content: '', parent: m.spawn, done: 'error', detail: 'Stopped before it answered.' })
         messages.push({ role: 'assistant', content: 'Flisk Code closed while this was running. Send a message to continue.' })
       }
-      out.push({ ...t, stamp, goal: { ...t.goal, checklist }, messages, running: false, title: typeof t.title === 'string' ? t.title : undefined, archived: t.archived === true, pinned: t.pinned === true, outside: t.outside === true, usage: sane(t.usage) })
+      out.push({ ...t, stamp, goal: { ...t.goal, checklist }, messages, running: false, title: typeof t.title === 'string' ? t.title : undefined, archived: t.archived === true, pinned: t.pinned === true, outside: t.outside === true, usage: sane(t.usage), pin: typeof t.pin?.provider === 'string' && typeof t.pin.model === 'string' ? { provider: t.pin.provider, model: t.pin.model } : undefined })
     } catch {
       // The name only: a parse error can quote the content.
       console.error(`could not load ${join(folder(dataDir), name)}: it is left in place`)

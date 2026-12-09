@@ -253,6 +253,25 @@ describe('TaskAgent masks the stored paste key in tool output', () => {
 describe('TaskAgent failed turns', () => {
   const goal = { text: 'job', checklist: [], verify: null, budget: { unit: 'steps' as const, budget: { ceiling: 1, used: 0 } }, state: 'running' as const, lastVerify: null }
 
+  test('a task keeps the provider and model it started with, also after a restart', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'agent-rt-pin-'))
+    let active = { provider: 'a', model: 'm1' }
+    const used: string[] = []
+    const chatFor = (pin: { provider: string; model: string }): ChatFn => async () => { used.push(`${pin.provider}/${pin.model}`); return says('ok') }
+    const opts = { chat: scripted([]), chatFor, pinNow: () => active, root: taintRoot, dataDir, approvals: { open: () => 'appr', status: () => 'pending' }, pollMs: 1, keepThreads: true }
+    const agent = createAgentRuntime(opts).openSession('t-pin', 'ask', goal)
+    agent.append({ role: 'user', content: 'one' })
+    await agent.run()
+    active = { provider: 'b', model: 'm2' }
+    agent.append({ role: 'user', content: 'two' })
+    await agent.run()
+    const [back] = createAgentRuntime(opts).restore()
+    back!.session.append({ role: 'user', content: 'three' })
+    await back!.session.run()
+    expect(used).toEqual(['a/m1', 'a/m1', 'a/m1'])
+    rmSync(dataDir, { recursive: true, force: true })
+  })
+
   test('a failure at step 3 keeps steps 1 and 2, their taint, and the running flag was on disk first', async () => {
     const dataDir = mkdtempSync(join(tmpdir(), 'agent-rt-fail-'))
     const file = join(dataDir, 'threads', 't-fail.json')
