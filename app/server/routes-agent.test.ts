@@ -695,6 +695,7 @@ describe('pull requests in the task summary', () => {
     await settle()
     const t = await list(call)
     expect(t.pullRequests?.map((p) => [p.url, p.state])).toEqual([['https://github.com/o/r/pull/5', 'open'], ['https://github.com/o/r/pull/9', 'merged']])
+    expect(t.pullRequests?.map((p) => (p as { branch?: string }).branch)).toEqual(['feat', undefined]) // says which branch it looked up
   })
 
   test('without gh the printed links still show, with no state, and nothing fails', async () => {

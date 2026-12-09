@@ -977,7 +977,7 @@ function EnvironmentPopover({ agent }) {
   const rows = [
     { icon: ComputerDesktopIcon, label: 'This computer', end: <Badge label="Local" /> },
     { icon: FolderIcon, label: project || 'No project' },
-    { icon: BranchGlyph, label: agent.branch || 'No branch' },
+    { icon: BranchGlyph, label: agent.branch ? `checkout: ${agent.branch}` : 'No branch' },
     { icon: CpuChipIcon, label: agent.modelLabel || 'Model set by the launcher' },
     { icon: HandRaisedIcon, label: `Mode: ${agent.mode === 'autopilot' ? 'Autopilot' : 'Co-pilot'}` },
   ]
@@ -1063,9 +1063,9 @@ function Details({ agent, onOpen }) {
       <VStack gap={1} className="fl-card">
         <Text as="h2" type="supporting" color="secondary" className="fl-h">Git tools</Text>
         <Item density="compact" startContent={<Icon icon={DocumentTextIcon} size="sm" />} label="Changes" onClick={() => flip('')} endContent={loose.length ? <Text type="supporting" color="secondary">{plural(loose.length, 'file')}</Text> : undefined} />
-        <Item density="compact" startContent={<Icon icon={BranchGlyph} size="sm" />} label={git?.error ? git.error : git?.branchLabel || 'no branch'} onClick={() => onOpen('changes')} />
+        <Item density="compact" startContent={<Icon icon={BranchGlyph} size="sm" />} label={git?.error ? git.error : git?.branchLabel ? `checkout: ${git.branchLabel}` : 'no branch'} onClick={() => onOpen('changes')} />
         {prs.map((pr) => (
-          <Item key={pr.url} density="compact" startContent={<span className={`fl-pr is-${prState(pr.url) ?? 'linked'}`}><PrGlyph width={16} height={16} /></span>} label={`${pr.label}${prState(pr.url) ? ` · ${prState(pr.url)}` : ''}`} description={pr.title} onClick={() => window.open(pr.url, '_blank', 'noopener,noreferrer')} />
+          <Item key={pr.url} density="compact" startContent={<span className={`fl-pr is-${prState(pr.url) ?? 'linked'}`}><PrGlyph width={16} height={16} /></span>} label={`${pr.label}${prState(pr.url) ? ` · ${prState(pr.url)}` : ''}`} description={pr.branch ? `Found by the checkout's branch ${pr.branch}, not necessarily this task's. ${pr.title}` : pr.title} onClick={() => window.open(pr.url, '_blank', 'noopener,noreferrer')} />
         ))}
         {open && <Text type="supporting" color="secondary">{loose.length ? 'Not committed yet' : 'Nothing uncommitted'}</Text>}
         {open && loose.some((r) => r.conflicted) && <Text type="supporting" color="secondary">Conflicted</Text>}
@@ -1459,7 +1459,7 @@ export function App() {
               {(agent.demo ? 'gomoku-ai' : agent.status.project) && <Badge label={agent.demo ? 'gomoku-ai' : agent.status.project} icon={<Icon icon={FolderIcon} size="sm" />} />}
               {!agent.lost && agent.active?.canStop && <Button label="Stop" variant="ghost" size="sm" onClick={agent.stop} />}
               {!agent.lost && !agent.active?.canStop && agent.active?.cancelled && <Badge label="Cancelled" />}
-              {agent.branch && <Badge label={agent.branch} icon={<Icon icon={BranchGlyph} size="sm" />} />}
+              {agent.branch && <span className="s20-branch-chip" title="The branch currently checked out in this project's folder. Tasks share this checkout, so it is not necessarily this task's branch."><Badge label={`checkout: ${agent.branch}`} icon={<Icon icon={BranchGlyph} size="sm" />} /></span>}
               <MoreMenu size="sm" label="More" items={[{ label: previewOpen ? 'Hide panel' : 'Show panel', onClick: () => setPreviewOpen((v) => !v) }]} />
             </HStack>
           }
