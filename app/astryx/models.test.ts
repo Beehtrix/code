@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { addFiles, withFiles, MESSAGE_LIMIT } from './attach'
+import { bytesOf, dataUrl, rememberSent, sentFor, sizeLabel, splitAttached, visionNote } from './images'
 import { LOGOS } from './logos'
 import { dequeue, drain, enqueue, hold, isWaiting, putBack, release, takeNow, wouldQueue, type Queues } from './queue'
 import { FIND_ROOTS, matchOffsets, taskMatches } from './match'
@@ -247,4 +248,28 @@ test('the thread tail keeps one order: actions, files changed, plan, then waitin
   const order = [at('threadRows(turn.work)'), at('className="fl-changes"'), at('s20-files-plan'), at('{waiting ? (')]
   expect(order.every((n) => n > 0)).toBe(true)
   expect(order).toEqual([...order].sort((a, b) => a - b))
+})
+
+const img = { name: 'a.png', mediaType: 'image/png', base64: 'AAAA' }
+test('a sent message splits into words and image names, and finds its bytes', () => {
+  const text = 'look at this\n\nAttached image: a.png\n\nAttached image: b one.png'
+  expect(splitAttached(text)).toEqual({ words: 'look at this', names: ['a.png', 'b one.png'] })
+  expect(splitAttached('plain')).toEqual({ words: 'plain', names: [] })
+  rememberSent(text, [img])
+  expect(sentFor(` ${text}\n`)).toEqual([img])
+  expect(sentFor('other')).toEqual([])
+})
+test('sizes and data urls', () => {
+  expect(bytesOf('AAAA')).toBe(3)
+  expect(bytesOf('AAA=')).toBe(2)
+  expect(sizeLabel(500)).toBe('1 KB')
+  expect(sizeLabel(3 * 1024 * 1024)).toBe('3.0 MB')
+  expect(dataUrl(img)).toBe('data:image/png;base64,AAAA')
+})
+test('says when the active model cannot take images', () => {
+  expect(visionNote('claude-local', 'sonnet')).toBeUndefined()
+  expect(visionNote('nexus', 'accounts/fireworks/models/qwen2p5-vl-72b')).toBeUndefined()
+  expect(visionNote('opencode-go', 'gpt-4o')).toBeUndefined()
+  expect(visionNote('flisk', 'flisk-wolf-chat')).toContain('Free Flisk models cannot take images')
+  expect(visionNote('nexus', 'deepseek-v3')).toContain('may not read images')
 })

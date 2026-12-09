@@ -487,3 +487,9 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
    through below the box. An opaque dock hides it. */
 .fl-chat .astryx-chat-layout > :has(.astryx-chat-composer) { background: var(--color-background-surface); }
 .s20-composer-queue { border-radius: 999px; }
+
+/* Attached images (ADR-141): composer thumbnails and the images under a sent message. */
+.fl-thumb { width: 88px; }
+.fl-thumb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.fl-sent-images { margin-top: 8px; }
+.fl-attach-note { display: block; }
