@@ -15,7 +15,7 @@ import { pinnedFetch } from '../../packages/core/src/tools/web-fetch'
 import { appendDecision } from '../../packages/core/src/journal'
 import { loadKey } from '../../packages/core/src/keystore'
 import { redact } from '../../packages/core/src/redact'
-import { textOf, type ImagePart, type Msg, type ToolCall as ProviderCall } from '../../packages/core/src/provider'
+import { explainInference, textOf, type ImagePart, type Msg, type ToolCall as ProviderCall } from '../../packages/core/src/provider'
 import { TOOLS, SUBAGENT_TOOLS, CLEAN, afterResult, type TaintState } from '../../packages/core/src/modes'
 import { Session, type Message, type PendingApproval, type ToolCall as SessionCall } from '../../packages/core/src/session'
 import { createExecutor } from '../../packages/core/src/tools/executor'
@@ -385,9 +385,9 @@ export class TaskAgent implements AgentSession {
         }
         return finished
       } catch (err) {
-        const e = err as { code?: unknown; name?: string; hint?: unknown }
-        // With no key nothing ran, and the caller takes the message back.
-        const hint = e.name === 'AgentError' && typeof e.hint === 'string' ? ` ${e.hint}` : ''
+        const e = err as { code?: unknown; name?: string; hint?: unknown; kind?: unknown; status?: unknown }
+        // With no key nothing ran, and the caller takes the message back. The cause stays in the row: the page's notice is gone after the next message.
+        const hint = e.name === 'AgentError' && typeof e.hint === 'string' ? ` ${e.hint}` : e.name === 'InferenceError' ? ` ${explainInference(e)}` : ''
         if (e.code !== 'no-key') this.say({ role: 'assistant', content: `This turn failed. What is above is kept. Send a message to continue.${hint}` })
         throw err
       } finally {
@@ -682,11 +682,11 @@ export class TaskAgent implements AgentSession {
         },
       })
       const answer = result.text.trim().slice(0, 4000)
-      this.say({ role: 'tool', parent: id, done: result.stopReason === 'done' ? 'ok' : 'error', detail: answer || `stopped: ${result.stopReason}` })
+      this.say({ role: 'tool', content: '', parent: id, done: result.stopReason === 'done' ? 'ok' : 'error', detail: answer || `stopped: ${result.stopReason}` })
       return { label: task.label, answer }
     } catch (err) {
       const why = (err instanceof Error ? err.message : String(err)).slice(0, 1000)
-      this.say({ role: 'tool', parent: id, done: 'error', detail: why })
+      this.say({ role: 'tool', content: '', parent: id, done: 'error', detail: why })
       return { label: task.label, answer: `error: ${why}` }
     }
   }
@@ -777,14 +777,14 @@ export class TaskAgent implements AgentSession {
   // In Autopilot Code answers itself. The mode is read live, so switching back stops the next call of a running turn.
   // a workflow script, web_fetch, connector calls, the person's MCP server and another folder are still asked about
   // (ADR-113, ADR-128, ADR-133, ADR-135).
-  private async awaitApproval(call: ProviderCall, gone?: AbortSignal): Promise<boolean | 'auto' | { note: string }> {
+  private async awaitApproval(call: ProviderCall, gone?: AbortSignal): Promise<boolean | 'auto' | { note: string; system?: true }> {
     // A tool of the person's own MCP server, or another folder, brings in content from outside the project.
     if (call.name.startsWith('mcp__') || call.name === 'add_folder') this.outside = true
     if (this.session.mode === 'autopilot' && call.name !== 'web_fetch' && call.name !== 'add_folder' && call.name !== 'workflow' && !isConnector(call.name) && !call.name.startsWith('mcp__') && !this.outside && !this.session.messages.some(fromRemote) && this.o.approvals.autopilot?.() === 'on') {
       return gone?.aborted ? false : 'auto'
     }
     // The card shows at most CARD_MAX_CHARS of a string, so a call with a longer one could be approved partly unseen.
-    if (overCard(call.args)) return false
+    if (overCard(call.args)) return { note: `A value in it is over ${CARD_MAX_CHARS} characters, more than the approval card can show. Send it in smaller pieces.`, system: true }
     const key = this.outside ? null : exactKey(call, this.o.root)
     if (key !== null && this.grants.has(key)) {
       if (gone?.aborted) return false
