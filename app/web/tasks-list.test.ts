@@ -4,7 +4,7 @@ import { isoOrEmpty, renderTasks } from './panels.js'
 import { ageLabel, buildTaskList, pullRequestLinks } from './tasks-list.js'
 
 import { ageLabel, buildTaskList } from './tasks-list.js'
-import { buildSchedule, describeSchedule, findRepeat, lastRunLabel, nextRunLabel, normalizePrompt, scheduleFields, similar, typedText } from './routines.js'
+import { buildSchedule, describeSchedule, draftOf, findRepeat, stripAttachments, lastRunLabel, nextRunLabel, normalizePrompt, scheduleFields, similar, typedText } from './routines.js'
 import { createRoutine, dismissRepeat, listRoutines, runRoutine } from './api.js'
 
 // Fake DOM for renderTasks: panels.js reads the global document through dom.js and builds nodes with instanceof Node.
@@ -263,6 +263,16 @@ describe('repeat detection', () => {
     expect(findRepeat(prompts, { dismissed: [normalizePrompt('Summarize the open issues in this repo now')] })).toBeNull()
     expect(findRepeat(prompts, { routines: [{ prompt: 'summarize the open issues in this repo' }] })).toBeNull()
     expect(findRepeat(prompts, { dismissed: [normalizePrompt('Check the weather report for Ljubljana')] })).not.toBeNull()
+  })
+})
+
+describe('converting a task prefills the dialog', () => {
+  const text = 'Check the open pull requests every morning\n\nAttached image: a.png\n\nAttached file: b.md\n````\nx\n````'
+  test('attachments are cut off', () => expect(stripAttachments(text)).toBe('Check the open pull requests every morning'))
+  test('the first real user message wins, then the goal text', () => {
+    const task = { title: 'PR check', goal: { text: 'goal words' } }
+    expect(draftOf(task, [{ role: 'assistant', content: 'hi' }, { role: 'user', content: text }])).toEqual({ name: 'PR check', prompt: 'Check the open pull requests every morning' })
+    expect(draftOf({ goal: { text } }, [])).toEqual({ name: 'Check the open pull requests every morning', prompt: 'Check the open pull requests every morning' })
   })
 })
 

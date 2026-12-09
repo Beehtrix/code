@@ -108,7 +108,7 @@ import { ModelPicker } from './ModelPicker'
 import { modelCommand, providerFor } from './models'
 import { SkillMenu } from './SkillPicker'
 import { UsagePage, fmtTokens } from './Usage'
-import { RepeatHint, ScheduleDialog, ScheduledPage, useRepeat, useRoutines } from './Scheduled'
+import { draftFor, RepeatHint, ScheduleDialog, ScheduledPage, useRepeat, useRoutines } from './Scheduled'
 import { createKeyScreen } from '../web/key-screen.js'
 import { call } from '../web/api.js'
 import { mergeDraft } from '../web/task-start.js'
@@ -1161,7 +1161,11 @@ export function App() {
   const routines = useRoutines()
   const repeat = useRepeat(agent.rawTasks, routines.routines, routines.dismissed)
   useEffect(() => { if (agent.activeId) setPage(null) }, [agent.activeId])
-  const convert = (task) => setConverting({ name: task.title, prompt: agent.rawTasks.find((t) => String(t.id) === String(task.id))?.goal?.text ?? task.title })
+  // The dialog opens with the first real message of the task, read from its transcript (attachments cut off).
+  const convert = async (task) => {
+    const raw = agent.rawTasks.find((t) => String(t.id) === String(task.id)) ?? task
+    setConverting(await draftFor(raw))
+  }
   const openPanel = (id, path) => {
     setPreviewOpen(true)
     if (id === 'files' && path) {
@@ -1309,7 +1313,7 @@ export function App() {
             </HStack>
           }
         />
-          <ChatLayout density="spacious" style={{ flex: 1, minHeight: 0 }} composer={<>{!agent.demo && <RepeatHint repeat={repeat} onConvert={(x) => setConverting({ name: '', prompt: x.prompt })} onNever={async (x) => { const failed = await routines.dismiss(x.key); if (failed) toast({ body: failed, uniqueID: 'routine' }) }} />}<Composer agent={agent} value={value} setValue={setValue} onOpenSettings={() => setKeyOpen(true)} skillsOpen={skillsOpen} setSkillsOpen={setSkillsOpen} /></>}>
+          <ChatLayout density="spacious" style={{ flex: 1, minHeight: 0 }} composer={<>{!agent.demo && <RepeatHint repeat={repeat} onConvert={(x) => setConverting({ name: x.prompt.slice(0, 60), prompt: x.prompt })} onNever={async (x) => { const failed = await routines.dismiss(x.key); if (failed) toast({ body: failed, uniqueID: 'routine' }) }} />}<Composer agent={agent} value={value} setValue={setValue} onOpenSettings={() => setKeyOpen(true)} skillsOpen={skillsOpen} setSkillsOpen={setSkillsOpen} /></>}>
             {agent.activeId ? <Thread agent={agent} onOpen={openPanel} onPaste={agent.status.terminal ? paste : undefined} /> : <Landing onPick={setValue} />}
           </ChatLayout>
         </VStack>

@@ -15,6 +15,16 @@ export function normalizePrompt(text) {
   return String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
+// The words the person typed: what a message carries after the "Attached image/file" blocks (attach.ts) are cut off.
+export const stripAttachments = (text) => String(text ?? '').split(/\n*Attached (?:image|file): /)[0].trim()
+
+// The prompt and name a converted task starts with: its first real user message, else the goal text.
+export function draftOf(task, messages = []) {
+  const first = messages.find((m) => m?.role === 'user' && stripAttachments(m.content) !== '')
+  const prompt = stripAttachments(first?.content) || stripAttachments(task?.goal?.text) || stripAttachments(task?.title)
+  return { name: String(task?.title ?? '').trim() || prompt.slice(0, 60), prompt }
+}
+
 const words = (norm) => (norm === '' ? [] : norm.split(' '))
 
 // The words the person typed: attachment markers ("Attached image: Screenshot ..."), attached file blocks and
