@@ -29,6 +29,8 @@ import { MetadataList, MetadataListItem } from '@astryxdesign/core/MetadataList'
 import { CodeBlock } from '@astryxdesign/core/CodeBlock'
 import { EmptyState } from '@astryxdesign/core/EmptyState'
 import { TextInput } from '@astryxdesign/core/TextInput'
+import { Find } from './Find'
+import { searchTasks } from '../web/api.js'
 import { ResizeHandle, useResizable } from '@astryxdesign/core/Resizable'
 import { Section } from '@astryxdesign/core/Section'
 import { SideNav, SideNavHeading, SideNavItem, SideNavSection } from '@astryxdesign/core/SideNav'
@@ -186,7 +188,16 @@ function TaskItem({ task, picked, menu, onPick, onRename, onMenu }) {
 function Rail({ agent, onNewTask, onOpenKey, onSkills, onScheduled, onUsage, usagePage, onLeavePage, onConvert, scheduled, routineCount, onRename, onDelete, handleRef }) {
   const toast = useToast()
   const [archived, setArchived] = useState(false)
-  const groups = groupByProject(agent.tasks.filter((t) => t.archived === archived).map((t) => ({ ...t, project: agent.rawTasks.find((r) => String(r.id) === t.id)?.project })), agent.status.project)
+  // The search box: after a pause the server is asked which tasks hold the words in their name or messages.
+  const [query, setQuery] = useState('')
+  const [found, setFound] = useState(null)
+  useEffect(() => {
+    const q = query.trim()
+    if (!q || agent.demo) { setFound(null); return }
+    const timer = setTimeout(() => searchTasks(fetch, q).then(setFound, () => setFound(null)), 250)
+    return () => clearTimeout(timer)
+  }, [query, agent.demo])
+  const groups = groupByProject(agent.tasks.filter((t) => t.archived === archived && (!query.trim() || (found ? found.includes(t.id) : t.title.toLowerCase().includes(query.trim().toLowerCase())))).map((t) => ({ ...t, project: agent.rawTasks.find((r) => String(r.id) === t.id)?.project })), agent.status.project)
   // Rows picked with Shift or Cmd. The menu on one of them acts on all of them.
   const [picked, setPicked] = useState([])
   const anchor = useRef(null)
@@ -249,7 +260,8 @@ function Rail({ agent, onNewTask, onOpenKey, onSkills, onScheduled, onUsage, usa
         <SideNavItem label="Usage" icon={ChartBarIcon} href="#" isSelected={usagePage} onClick={(e) => { e.preventDefault(); onUsage() }} />
       </SideNavSection>
       <SideNavSection title={archived ? 'Archived' : 'Tasks'} endContent={<Button label={archived ? 'Show current tasks' : 'Show archived tasks'} variant={archived ? 'secondary' : 'ghost'} size="sm" isIconOnly icon={<Icon icon={ArchiveBoxIcon} size="sm" />} onClick={() => setArchived((v) => !v)} />}>
-        {groups.length === 0 && <Text type="supporting" color="secondary">{archived ? 'No archived tasks.' : 'No tasks yet. Start one with New Task.'}</Text>}
+        <TextInput label="Search tasks" isLabelHidden size="sm" value={query} onChange={setQuery} placeholder="Search tasks" startIcon={MagnifyingGlassIcon} hasClear autoComplete="off" />
+        {groups.length === 0 && <Text type="supporting" color="secondary">{query.trim() ? 'No task matches.' : archived ? 'No archived tasks.' : 'No tasks yet. Start one with New Task.'}</Text>}
         {groups.map(([name, items]) => (
           <SideNavItem key={name} label={name} icon={FolderIcon} collapsible={{ defaultIsCollapsed: false }}>
             <VStack gap={0.5}>
@@ -1304,6 +1316,7 @@ export function App() {
           }
         />
           {!agent.demo && <RepeatHint repeat={repeat} onConvert={(x) => setConverting({ name: '', prompt: x.prompt })} onNever={async (x) => { const failed = await routines.dismiss(x.key); if (failed) toast({ body: failed, uniqueID: 'routine' }) }} />}
+          {agent.activeId && <Find taskId={agent.activeId} />}
           <ChatLayout density="spacious" style={{ flex: 1, minHeight: 0 }} composer={<Composer agent={agent} value={value} setValue={setValue} onOpenSettings={() => setKeyOpen(true)} skillsOpen={skillsOpen} setSkillsOpen={setSkillsOpen} />}>
             {agent.activeId ? <Thread agent={agent} onOpen={openPanel} onPaste={agent.status.terminal ? paste : undefined} /> : <Landing onPick={setValue} />}
           </ChatLayout>

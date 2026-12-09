@@ -419,7 +419,13 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     if (!owned) return null
     try {
       if (pathname === '/api/tasks') {
-        if (req.method === 'GET') return json({ tasks: [...tasks.values()].map(summary) })
+        if (req.method === 'GET') {
+          const list = [...tasks.values()]
+          const q = (searchParams.get('q') ?? '').trim().toLowerCase()
+          // A search: the ids of the tasks whose name, goal or any message holds the words (case ignored).
+          const hit = (t: TaskRecord) => [t.session.meta?.().title ?? '', t.goal.text, ...t.session.messages.map((m) => m.content)].some((x) => x.toLowerCase().includes(q))
+          return json({ tasks: list.map(summary), ...(q ? { matches: list.filter(hit).map((t) => t.id) } : {}) })
+        }
         if (req.method === 'POST') return await createTask(req)
         return notAllowed()
       }
