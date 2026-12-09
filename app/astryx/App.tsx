@@ -109,6 +109,7 @@ import { useAgent, openApprovals, DEMO } from './agent'
 import { addFiles, imagesOf, withFiles, MESSAGE_LIMIT } from './attach'
 import { ModelPicker } from './ModelPicker'
 import { liveMessage, modelCommand, providerFor } from './models'
+import { taskMatches } from './match'
 import { SkillMenu } from './SkillPicker'
 import { UsagePage, fmtTokens } from './Usage'
 import { draftFor, RepeatHint, ScheduleDialog, ScheduledPage, useRepeat, useRoutines } from './Scheduled'
@@ -194,14 +195,16 @@ function Rail({ agent, onNewTask, onOpenKey, onSkills, onScheduled, onUsage, usa
   const [archived, setArchived] = useState(false)
   // The search box: after a pause the server is asked which tasks hold the words in their name or messages.
   const [query, setQuery] = useState('')
-  const [found, setFound] = useState<{ q: string; ids: string[] } | null>(null)
+  const [found, setFound] = useState<{ q: string; ids: string[] | null } | null>(null)
   useEffect(() => {
     const q = query.trim()
     if (!q || agent.demo) { setFound(null); return }
-    const timer = setTimeout(() => searchTasks(fetch, q).then((ids) => setFound({ q, ids }), () => setFound(null)), 250)
+    const timer = setTimeout(() => searchTasks(fetch, q).then((ids) => setFound({ q, ids }), () => setFound({ q, ids: null })), 250)
     return () => clearTimeout(timer)
   }, [query, agent.demo])
-  const groups = groupByProject(agent.tasks.filter((t) => t.archived === archived && (!query.trim() || (found && found.q === query.trim() ? found.ids.includes(t.id) : t.title.toLowerCase().includes(query.trim().toLowerCase())))).map((t) => ({ ...t, project: agent.rawTasks.find((r) => String(r.id) === t.id)?.project })), agent.status.project)
+  // Until the server has answered for this text, an empty list is not yet "no match".
+  const asking = query.trim() !== '' && !agent.demo && found?.q !== query.trim()
+  const groups = groupByProject(agent.tasks.filter((t) => t.archived === archived && taskMatches(t.title, t.id, query, found)).map((t) => ({ ...t, project: agent.rawTasks.find((r) => String(r.id) === t.id)?.project })), agent.status.project)
   // Rows picked with Shift or Cmd. The menu on one of them acts on all of them.
   const [picked, setPicked] = useState([])
   const anchor = useRef(null)
@@ -265,7 +268,7 @@ function Rail({ agent, onNewTask, onOpenKey, onSkills, onScheduled, onUsage, usa
       </SideNavSection>
       <SideNavSection title={archived ? 'Archived' : 'Tasks'} endContent={<Button label={archived ? 'Show current tasks' : 'Show archived tasks'} variant={archived ? 'secondary' : 'ghost'} size="sm" isIconOnly icon={<Icon icon={ArchiveBoxIcon} size="sm" />} onClick={() => setArchived((v) => !v)} />}>
         <TextInput label="Search tasks" isLabelHidden size="sm" value={query} onChange={setQuery} placeholder="Search tasks" startIcon={MagnifyingGlassIcon} hasClear autoComplete="off" />
-        {groups.length === 0 && <Text type="supporting" color="secondary">{query.trim() ? 'No task matches.' : archived ? 'No archived tasks.' : 'No tasks yet. Start one with New Task.'}</Text>}
+        {groups.length === 0 && !asking && <Text type="supporting" color="secondary">{query.trim() ? 'No task matches.' : archived ? 'No archived tasks.' : 'No tasks yet. Start one with New Task.'}</Text>}
         {groups.map(([name, items]) => (
           <SideNavItem key={name} label={name} icon={FolderIcon} collapsible={{ defaultIsCollapsed: false }}>
             <VStack gap={0.5}>

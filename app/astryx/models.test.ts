@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { addFiles, withFiles, MESSAGE_LIMIT } from './attach'
 import { LOGOS } from './logos'
 import { dequeue, drain, enqueue, hold, isWaiting, putBack, release, takeNow, wouldQueue, type Queues } from './queue'
-import { matchOffsets } from './match'
+import { FIND_ROOTS, matchOffsets, taskMatches } from './match'
 import { buildRows, companyOf, liveMessage, modelCommand, providerFor, searchRows, FREE, KEYED, LOCAL } from './models'
 
 const providers = [
@@ -188,4 +188,22 @@ test('liveMessage: errors and waiting approvals are urgent, a running turn is po
   expect(liveMessage({ running: true, notice: 'Boom' })).toEqual({ text: 'Boom', urgent: true })
   expect(liveMessage({ waiting: 'Run ls' }).urgent).toBe(true)
   expect(liveMessage({ waiting: 'Run ls', notice: 'Boom' }).text).toBe('Boom')
+})
+
+test('taskMatches: the server answer decides once it is for this text; until then the names, never a flash of nothing', () => {
+  const found = { q: 'needle', ids: ['b'] }
+  expect(taskMatches('Fix login', 'a', '  ', null)).toBe(true)
+  expect(taskMatches('Fix login', 'a', 'needle', found)).toBe(false)
+  expect(taskMatches('Other', 'b', 'needle', found)).toBe(true)
+  // Waiting for the answer to "needles": a name match shows, and so does a task the last answer held.
+  expect(taskMatches('Needles', 'a', 'needles', found)).toBe(true)
+  expect(taskMatches('Other', 'b', 'needles', found)).toBe(true)
+  expect(taskMatches('Other', 'c', 'needles', found)).toBe(false)
+  // The server could not answer: names only.
+  expect(taskMatches('Fix login', 'a', 'login', { q: 'login', ids: null })).toBe(true)
+  expect(taskMatches('Fix login', 'a', 'zzz', { q: 'zzz', ids: null })).toBe(false)
+})
+test('Cmd+F looks through the changed-files card as well as the rows', () => {
+  expect(FIND_ROOTS).toContain('[data-call]')
+  expect(FIND_ROOTS).toContain('.fl-changes')
 })
