@@ -126,6 +126,11 @@ function projectName(task) {
   return typeof task?.project === 'string' && task.project.trim() !== '' ? task.project.trim() : serverProject || 'Tasks'
 }
 
+function prBadge(pr) {
+  const label = `${pr.count} linked pull request${pr.count === 1 ? '' : 's'}${pr.state === 'linked' ? '' : `, ${pr.state}`}`
+  return el('span', { class: `task-pr pr-${pr.state}`, title: label, role: 'img', 'aria-label': label }, icon('git-branch', 'icon task-pr-icon'))
+}
+
 function taskRow(t) {
   const classes = ['task-item', `state-${t.state}`]
   if (t.active) classes.push('active')
@@ -145,6 +150,7 @@ function taskRow(t) {
       el('span', { class: 'task-lead', 'aria-hidden': 'true' }, t.active ? el('span', { class: 'task-dot' }) : null, icon('pin', 'icon task-pin')),
       el('span', { class: 'task-title' }, t.title),
       t.pinned ? el('span', { class: 'task-pinned-label sr-only' }, 'Pinned') : null,
+      t.pr ? prBadge(t.pr) : null,
       el(
         'span',
         { class: 'task-trail' },
@@ -260,7 +266,7 @@ export function renderTasks(tasks, activeId, flags = {}) {
   const shown = JSON.stringify(
     [...groups].map(([name, groupRows]) => [
       name,
-      groupRows.map((r) => [r.id, r.title, r.state, r.stateLabel, r.active, r.pinned, relativeTime(r.time)]),
+      groupRows.map((r) => [r.id, r.title, r.state, r.stateLabel, r.active, r.pinned, r.pr, relativeTime(r.time)]),
     ]),
   )
   if (!unchanged('tasks', box, shown)) {

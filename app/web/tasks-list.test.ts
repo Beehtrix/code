@@ -190,3 +190,18 @@ test('panels.js renderTasks source never builds HTML strings', () => {
   const src = readFileSync(new URL('./panels.js', import.meta.url), 'utf8')
   expect(src).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/)
 })
+
+test('renderTasks shows a PR icon with its state only on rows with linked PRs', () => {
+  const box = mount()
+  renderTasks(
+    [
+      { ...row('aaaaaaaaaaaaaaaa', 'none', MIN) },
+      { ...row('bbbbbbbbbbbbbbbb', 'merged one', 2 * MIN), prs: [{ url: 'u', state: 'closed' }, { url: 'v', state: 'merged' }] },
+      { ...row('cccccccccccccccc', 'open one', 3 * MIN), prs: [{ url: 'u', state: 'open' }] },
+    ],
+    null,
+  )
+  const badges = findAll(box.get('task-list')!, 'span').filter((s) => s.className.startsWith('task-pr '))
+  expect(badges.map((b) => b.className)).toEqual(['task-pr pr-merged', 'task-pr pr-open'])
+  expect(badges[0].attrs.get('aria-label')).toBe('2 linked pull requests, merged')
+})

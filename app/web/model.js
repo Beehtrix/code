@@ -41,7 +41,15 @@ export function relativeTime(updatedAtMs, nowMs = Date.now()) {
   return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`
 }
 
-// Tasks are { id, title?, state?, updatedAt?, goal? }. Newest first; the active task is flagged.
+// Linked pull requests are [{ url?, state? }] on a task. The row shows one icon: open wins, then merged, then closed.
+export function prSummary(prs) {
+  if (!Array.isArray(prs) || prs.length === 0) return null
+  const states = prs.map((p) => (typeof p?.state === 'string' ? p.state.toLowerCase() : ''))
+  const state = ['open', 'merged', 'closed'].find((s) => states.includes(s)) ?? 'linked'
+  return { state, count: prs.length }
+}
+
+// Tasks are { id, title?, state?, updatedAt?, goal?, prs? }. Newest first; the active task is flagged.
 export function sidebarTasks(tasks = [], activeId = null, now = Date.now()) {
   return tasks
     .map((t) => {
@@ -57,6 +65,7 @@ export function sidebarTasks(tasks = [], activeId = null, now = Date.now()) {
         waiting: t.waiting === true,
         archived: t.archived === true,
         pinned: t.pinned === true,
+        pr: prSummary(t.prs),
         updatedAt,
         time: relativeTime(updatedAt, now),
       }
