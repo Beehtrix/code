@@ -232,6 +232,7 @@ test('the three footers and the constants', () => {
   // Pull requests, issues and comments all end with the generated line.
   for (const cmd of ['gh pr create', 'gh issue create', 'gh issue comment', 'gh pr comment', 'gh pr review']) expect(said).toContain(cmd)
   expect(said).toContain(`: ${GENERATED_LINE}`)
+})
 
 describe('a read-only Bash line runs without a card (docs/known-limits.md)', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-ro-')))
