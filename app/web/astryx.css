@@ -4616,3 +4616,8 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-usage-table th, .fl-usage-table td { text-align: right; padding: 4px 8px; }
 .fl-usage-table th:first-child, .fl-usage-table td:first-child { text-align: left; padding-left: 0; }
 .fl-usage-table th { font-weight: 500; opacity: 0.7; }
+
+.fl-pr { display: inline-flex; flex: none; color: var(--color-text-secondary); }
+.fl-pr.is-open { color: #1a7f37; }
+.fl-pr.is-merged { color: #8250df; }
+.fl-pr.is-closed { color: #cf222e; }

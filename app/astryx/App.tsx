@@ -115,7 +115,8 @@ import { mergeDraft } from '../web/task-start.js'
 import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, toolCalls, turns, pickRows } from '../web/model.js'
 import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took } from './Steps'
 import { useOfferParallel, Working } from './Live'
-import { Actions, BranchGlyph, Pinned, useReadAloud } from './Actions'
+import { Actions, BranchGlyph, Pinned, PrGlyph, useReadAloud } from './Actions'
+import { pullRequestLinks } from '../web/tasks-list.js'
 import { ChangesView, DiffView } from './Changes'
 import { Pane, PanelBar, TAB_META, usePanelTabs } from './PanelBar'
 import { ParallelView } from './Parallel'
@@ -177,7 +178,7 @@ function TaskItem({ task, picked, menu, onPick, onRename, onMenu }) {
         e.preventDefault()
         onPick(task.id, { shift: e.shiftKey, toggle: e.metaKey || e.ctrlKey })
       }}
-      endContent={<Text type="supporting" color={task.waiting ? 'primary' : 'secondary'}>{task.waiting ? 'Needs you' : task.pinned ? `Pinned · ${task.time}` : task.time}</Text>}
+      endContent={<HStack gap={1} vAlign="center">{task.pr && <span className={`fl-pr is-${task.pr.state}`} role="img" aria-label={`Pull request: ${task.pr.state}`} title={`Pull request: ${task.pr.state}`}><PrGlyph width={12} height={12} /></span>}<Text type="supporting" color={task.waiting ? 'primary' : 'secondary'}>{task.waiting ? 'Needs you' : task.pinned ? `Pinned · ${task.time}` : task.time}</Text></HStack>}
     />
     </ContextMenu>
   )
@@ -913,12 +914,17 @@ function Details({ agent, onOpen }) {
   const [open, setOpen] = useState(false)
   // What git has not committed. The Changes tab shows the whole branch.
   const loose = git && !git.error ? git.rows : []
+  const prs = pullRequestLinks(agent.rawTasks.find((t) => String(t.id) === String(agent.activeId)))
+  const prState = (url) => agent.rawTasks.find((t) => String(t.id) === String(agent.activeId))?.pullRequests?.find((p) => p?.url === url)?.state
   return (
     <VStack gap={0} className="fl-details">
       <VStack gap={1} className="fl-card">
         <Text as="h2" type="supporting" color="secondary" className="fl-h">Git tools</Text>
         <Item density="compact" startContent={<Icon icon={DocumentTextIcon} size="sm" />} label="Changes" onClick={() => setOpen((v) => !v)} endContent={loose.length ? <Text type="supporting" color="secondary">{plural(loose.length, 'file')}</Text> : undefined} />
         <Item density="compact" startContent={<Icon icon={BranchGlyph} size="sm" />} label={git?.error ? git.error : git?.branchLabel || 'no branch'} onClick={() => onOpen('changes')} />
+        {prs.map((pr) => (
+          <Item key={pr.url} density="compact" startContent={<span className={`fl-pr is-${prState(pr.url) ?? 'linked'}`}><PrGlyph width={16} height={16} /></span>} label={`${pr.label}${prState(pr.url) ? ` · ${prState(pr.url)}` : ''}`} description={pr.title} onClick={() => window.open(pr.url, '_blank', 'noopener,noreferrer')} />
+        ))}
         {open && <Text type="supporting" color="secondary">{loose.length ? 'Not committed yet' : 'Nothing uncommitted'}</Text>}
         {open && loose.map((r) => (
           <Item key={r.key} density="compact" startContent={<FileMark path={r.path} />} label={r.path} endContent={<Text type="supporting" color="secondary">{r.statusLabel}</Text>} onClick={() => onOpen('changes', r.path)} />
