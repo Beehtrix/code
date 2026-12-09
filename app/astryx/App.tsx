@@ -571,7 +571,24 @@ function Thread({ agent, onOpen, onPaste }) {
           <Fragment key={turn.key}>
             {turn.ask && show(turn.ask, { running: isLast && busy })}
             {/* A subagent keeps running while its command waits for approval. */}
-            {threadRows(turn.work).map((row) => show(row, { live: isLast && busy && !waiting, busy: isLast && busy, alive: isLast && agent.working, run: turn.key }))}
+            {(() => {
+              const rows = threadRows(turn.work)
+              const one = (row) => show(row, { live: isLast && busy && !waiting, busy: isLast && busy, alive: isLast && agent.working, run: turn.key })
+              // While the turn works, everything but the last few rows folds under one "Working…" line (closed until clicked).
+              const older = isLast && busy ? rows.slice(0, -3) : []
+              if (older.length < 2) return rows.map(one)
+              const key = `work:${turn.key}`
+              return (
+                <>
+                  <Collapsible className="fl-step fl-working-fold" isOpen={opened[key] === true} onOpenChange={() => flip(key)} trigger={
+                    <span className="fl-line"><Spinner size="sm" label="Working" isLabelHidden /><span className="fl-line-text">Working… {older.length} earlier steps</span><Icon icon={opened[key] === true ? ChevronDownIcon : ChevronRightIcon} size="sm" /></span>
+                  }>
+                    {opened[key] === true && <VStack gap={1} hAlign="stretch">{older.map(one)}</VStack>}
+                  </Collapsible>
+                  {rows.slice(-3).map(one)}
+                </>
+              )
+            })()}
             {turn.answer.map((row) => show(row, { foot: row === reply ? actions(row, text, { ms: turn.ms }) : undefined }))}
           </Fragment>
         )
