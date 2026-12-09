@@ -212,6 +212,19 @@ describe.skipIf(!posix)('a coding turn', () => {
     expect((await a.transcript(id)).find((m) => m.content.startsWith('Not done: Bash'))?.about).toBe('Make the marker file')
   })
 
+  test('a read-only command runs without a card and is in the thread; one with a redirect still asks (docs/known-limits.md)', async () => {
+    writeFileSync(at('a.txt'), 'blue')
+    const a = app()
+    const id = await a.task()
+    const turn = a.send(id, [{ tool: 'Bash', input: { command: 'cat a.txt | cut -c1-2' } }, { tool: 'Bash', input: { command: 'cat a.txt > no.txt' } }])
+    const card = await a.nextCard()
+    expect(card.payload.args.command).toBe('cat a.txt > no.txt')
+    await a.decide(card, '/deny')
+    expect((await turn).status).toBe(201)
+    expect(existsSync(at('no.txt'))).toBe(false)
+    expect((await a.transcript(id)).filter((m: any) => m.call).map((m: any) => [m.content, m.detail])).toEqual([['Ran cat a.txt | cut -c1-2', 'bl']])
+  })
+
   test('autopilot: the same command line, no card, logged as auto, undoable; switching back asks again', async () => {
     const a = app()
     const id = await a.task('ask')
