@@ -58,7 +58,7 @@ import {
   CpuChipIcon,
   PencilIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
+  ChevronRightIcon, ClockIcon,
   ChevronUpIcon,
   MicrophoneIcon,
   PaperClipIcon,
@@ -119,7 +119,7 @@ import { escAction, overlayOpen, wireZoom } from '../web/keyboard-wire.js'
 import { mergeDraft } from '../web/task-start.js'
 import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, toolCalls, turns, pickRows, readOpen, writeOpen } from '../web/model.js'
 import { Collapsible } from '@astryxdesign/core/Collapsible'
-import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took } from './Steps'
+import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took, usePlanLinks } from './Steps'
 import { useOfferParallel, Working } from './Live'
 import { Actions, BranchGlyph, Pinned, PrGlyph, useReadAloud } from './Actions'
 import { pullRequestLinks } from '../web/tasks-list.js'
@@ -492,9 +492,10 @@ function Announcer({ agent }) {
 function Thread({ agent, onOpen, onPaste }) {
   const { reading, toggle } = useReadAloud(agent.activeId)
   const [opened, flip] = useOpen(agent.activeId, 'thread')
+  const busy = !agent.demo && !agent.lost && agent.active?.state === 'running'
+  const links = usePlanLinks(agent.activeId, agent.goal?.checklist ?? [], busy, agent.rows)
   if (!agent.activeId) return null
   const waiting = agent.approvals.find((a) => !a.expired)
-  const busy = !agent.demo && !agent.lost && agent.active?.state === 'running'
   const all = turns(agent.rows)
   const on = { onOpen, onPaste, diffOf: diffsOf(agent), folder: agent.status.project }
   // The row under a message. Fork and Pin write to the saved thread: not in the demo, nor with the server not answering.
@@ -517,9 +518,9 @@ function Thread({ agent, onOpen, onPaste }) {
     )
   }
   // `foot` is the row of actions under a reply; the person's own message always carries one, shown on hover.
-  const show = (row, { live = false, alive = false, running = false, run, foot } = {}) => {
+  const show = (row, { live = false, alive = false, running = false, busy: working = false, run, foot } = {}) => {
     if (row.kind === 'agents') return <Agents key={row.key} agents={row.agents} {...on} live={live} alive={alive} run={run} />
-    if (row.kind === 'tools') return <div key={row.key}><Steps calls={row.calls} {...on} live={live} /></div>
+    if (row.kind === 'tools') return <div key={row.key}><Steps calls={row.calls} {...on} live={live} busy={working} stepOf={links.stepOf} /></div>
     if (row.role === 'notice') return <ChatSystemMessage key={row.key}>{row.text}</ChatSystemMessage>
     if (row.role === 'user') {
       return (
@@ -551,8 +552,14 @@ function Thread({ agent, onOpen, onPaste }) {
         return (
           <Fragment key={turn.key}>
             {turn.ask && show(turn.ask, { running: isLast && busy })}
+            {/* The plan sits under the ask it belongs to, then the actions that carry it out. */}
+            {isLast && agent.goal?.checklist.length > 0 && (
+              <Card variant="muted" padding={3} width="100%" className="fl-plan">
+                <Checklist items={agent.goal.checklist} busy={busy} counts={links.counts} />
+              </Card>
+            )}
             {/* A subagent keeps running while its command waits for approval. */}
-            {threadRows(turn.work).map((row) => show(row, { live: isLast && busy && !waiting, alive: isLast && agent.working, run: turn.key }))}
+            {threadRows(turn.work).map((row) => show(row, { live: isLast && busy && !waiting, busy: isLast && busy, alive: isLast && agent.working, run: turn.key }))}
             {turn.answer.map((row) => show(row, { foot: row === reply ? actions(row, text, { ms: turn.ms }) : undefined }))}
           </Fragment>
         )
@@ -581,15 +588,10 @@ function Thread({ agent, onOpen, onPaste }) {
           </Card>
         </ChatMessage>
       )}
-      {agent.goal?.checklist.length > 0 && (
-        <Card variant="muted" padding={3} width="100%" className="fl-plan">
-          <Checklist items={agent.goal.checklist} busy={busy} />
-        </Card>
-      )}
       {agent.undo && <ChatSystemMessage>{agent.undo.title}{agent.undo.reason ? `: ${agent.undo.reason}` : ''}{(agent.undo.skipped ?? []).slice(0, 20).map((k) => ` ${k.path} (${k.reason}).`)}</ChatSystemMessage>}
       {waiting ? (
         <VStack gap={1} hAlign="stretch">
-          <ChatSystemMessage>Waiting for you: {waiting.title} Decide on the approvals page {openApprovals ? '(⇧⌘A).' : '(link in your terminal).'}</ChatSystemMessage>
+          <span className="fl-act-row"><span className="fl-act-mark"><Icon icon={ClockIcon} size="sm" color="secondary" label="Waiting for approval" /></span><span className="fl-act-body"><span className="fl-act-label">Waiting for you: {waiting.title}</span><span className="fl-elapsed">Decide on the approvals page {openApprovals ? '(⇧⌘A).' : '(link in your terminal).'}</span></span></span>
           <CodeBlock code={waiting.summary} isWrapped maxHeight={160} size="sm" width="100%" />
           {openApprovals && <HStack><Button label="Open approvals" variant="secondary" size="sm" onClick={openApprovals} /></HStack>}
         </VStack>

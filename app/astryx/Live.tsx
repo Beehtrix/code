@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Spinner } from '@astryxdesign/core/Spinner'
 import { duration, KEEP_COMMAND_MS, liveWork } from '../web/model.js'
+import { Mark } from './Steps'
 
 function useNow() {
   const [now, setNow] = useState(Date.now())
@@ -13,28 +14,58 @@ function useNow() {
   return now
 }
 
-// One short line: what runs now and for how long. The steps above name the commands. Only after a quiet half minute
-// does it add what finished last, so a long wait does not look stuck. A time that was never written down is left out.
+// The end of the chain: "Now" is the action that runs, on the theme's subtle surface, with what it is for and its own
+// time. The command's raw line sits under it. After a quiet half minute "Last activity" says how long it has been and
+// the action that finished last follows as a normal row, so a long wait does not look stuck. A time that was never
+// written down is left out. Only the Now row is announced when it changes.
 export function Working({ rows }) {
   const now = useNow()
   const since = rows.findLast((r) => r.role === 'user')?.at
   const { running, last, activeAt } = liveWork(rows)
   const [step] = running
+  const agent = step?.name.startsWith('Agent: ')
+  const words = !step ? 'Working' : agent ? step.name : step.about ?? 'Running a command'
   return (
     <div className="fl-working">
-      <span className="fl-line">
-        <Spinner size="sm" label="Working" isLabelHidden />
-        <span className="fl-line-text">{!step ? 'Working' : step.name.startsWith('Agent: ') ? step.name : step.about ?? 'Running a command'}</span>
-        {step?.startedAt && <span className="fl-elapsed">{duration(now - step.startedAt)}</span>}
-        {running.length > 1 && <span className="fl-elapsed">+{running.length - 1} more</span>}
-        {since && <span className="fl-took">{duration(now - since)} total</span>}
-      </span>
+      <div className="fl-now">
+        <div role="status" aria-live="polite" aria-atomic="true" className="fl-act-row">
+          <span className="fl-act-mark"><Spinner size="sm" label="Working" isLabelHidden /></span>
+          <span className="fl-act-body">
+            <span className="fl-line">
+              <b className="fl-now-tag">Now</b>
+              <span className="fl-act-label">{words}</span>
+              {step?.startedAt && <span className="fl-took">{duration(now - step.startedAt)}</span>}
+            </span>
+            {step && !agent && step.about && <code className="fl-cmd" title={step.name}>{step.name}</code>}
+          </span>
+        </div>
+        {(running.length > 1 || since) && (
+          <span className="fl-line fl-now-meta">
+            {running.length > 1 && <span className="fl-elapsed">+{running.length - 1} more running</span>}
+            {since && <span className="fl-took">{duration(now - since)} total</span>}
+          </span>
+        )}
+      </div>
       {activeAt > 0 && now - activeAt > 30_000 && (
-        <span className="fl-line">
+        <div className="fl-quiet">
           <span className="fl-elapsed">Last activity {duration(now - activeAt)} ago</span>
-          {last && <span className="fl-line-text">· {last.failed ? 'Failed last' : 'Finished last'}: {last.name}</span>}
-          {last?.ms !== undefined && <span className="fl-elapsed">took {duration(last.ms)}</span>}
-        </span>
+          {last && (
+            <ul className="fl-chain" aria-label="Last finished action">
+              <li className="fl-act-item">
+                <span className="fl-act-row">
+                  <span className="fl-act-mark"><Mark state={last.failed ? 'failed' : 'done'} /></span>
+                  <span className="fl-act-body">
+                    <span className="fl-line">
+                      <span className="fl-act-label">{last.command !== undefined ? last.about ?? 'Ran a command' : last.name}</span>
+                      {last.ms !== undefined && <span className="fl-took">{duration(last.ms)}</span>}
+                    </span>
+                    {last.command !== undefined && <code className="fl-cmd" title={last.command}>{last.command}</code>}
+                  </span>
+                </span>
+              </li>
+            </ul>
+          )}
+        </div>
       )}
     </div>
   )
