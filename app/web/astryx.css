@@ -4658,3 +4658,6 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-prettify-status:empty { display: none; }
 
 .fl-now-more { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+/* s20-topbar: the title never goes below a readable width; the folder and branch chips cut their names instead of pushing. */
+.fl-topleft > .fl-title { min-width: 120px; flex-shrink: 1; }
+.fl-topleft > .astryx-badge { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }

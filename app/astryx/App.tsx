@@ -123,6 +123,7 @@ import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, 
 import { Collapsible } from '@astryxdesign/core/Collapsible'
 import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took, usePlanLinks } from './Steps'
 import { useOfferParallel, Working } from './Live'
+import { topbarItems, useTopbarFit } from './TopbarFit'
 import { Actions, BranchGlyph, Pinned, PrGlyph, useReadAloud } from './Actions'
 import { pullRequestLinks } from '../web/tasks-list.js'
 import { ChangesView, DiffView } from './Changes'
@@ -1317,6 +1318,9 @@ export function App() {
   const [renaming, setRenaming] = useState(null)
   // Scheduled routines (ADR-144): the page that replaces the thread, the draft being converted, and the repeat hint.
   const [page, setPage] = useState(null)
+  const fit = useTopbarFit(page)
+  const reportBug = () => window.open('https://github.com/flisk-sh/code/issues/new?labels=bug&title=' + encodeURIComponent('Bug: '), '_blank', 'noopener')
+  const shareTask = () => toast({ body: 'Sharing is not available yet', uniqueID: 'share-task' })
   const [converting, setConverting] = useState(null)
   const routines = useRoutines()
   const repeat = useRepeat(agent.rawTasks, routines.routines, routines.dismissed)
@@ -1456,22 +1460,22 @@ export function App() {
                   { label: agent.active?.archived ? 'Unarchive' : 'Archive', isDisabled: !agent.active || agent.demo, onClick: () => agent.update(agent.activeId, { archived: !agent.active.archived }) },
                 ]}
               />
-              {(agent.demo ? 'gomoku-ai' : agent.status.project) && <Badge label={agent.demo ? 'gomoku-ai' : agent.status.project} icon={<Icon icon={FolderIcon} size="sm" />} />}
+              {fit < 5 && (agent.demo ? 'gomoku-ai' : agent.status.project) && <Badge label={agent.demo ? 'gomoku-ai' : agent.status.project} icon={<Icon icon={FolderIcon} size="sm" />} />}
               {!agent.lost && agent.active?.canStop && <Button label="Stop" variant="ghost" size="sm" onClick={agent.stop} />}
               {!agent.lost && !agent.active?.canStop && agent.active?.cancelled && <Badge label="Cancelled" />}
-              {agent.branch && <Badge label={agent.branch} icon={<Icon icon={BranchGlyph} size="sm" />} />}
-              <MoreMenu size="sm" label="More" items={[{ label: previewOpen ? 'Hide panel' : 'Show panel', onClick: () => setPreviewOpen((v) => !v) }]} />
+              {fit < 4 && agent.branch && <Badge label={agent.branch} icon={<Icon icon={BranchGlyph} size="sm" />} />}
+              <MoreMenu size="sm" label="More" items={[...topbarItems(fit, { share: shareTask, report: reportBug, folder: agent.demo ? 'gomoku-ai' : agent.status.project, branch: agent.branch }), { label: previewOpen ? 'Hide panel' : 'Show panel', onClick: () => setPreviewOpen((v) => !v) }]} />
             </HStack>
           }
           endContent={
             <HStack gap={1} vAlign="center">
               <Pinned rows={agent.rows} onShow={showInThread} />
-              <DropdownMenu
+              {fit < 3 && <DropdownMenu
                 button={{ label: 'Open in', variant: 'ghost', size: 'sm', icon: <Icon icon={FolderOpenIcon} size="sm" />, isIconOnly: true }}
                 items={[{ label: 'Finder', isDisabled: true }, { label: 'Terminal', isDisabled: true }]}
-              />
-              <Button label="Report a bug" className="fl-textbtn" variant="ghost" size="sm" icon={<Icon icon={BugAntIcon} size="sm" />} onClick={() => window.open('https://github.com/flisk-sh/code/issues/new?labels=bug&title=' + encodeURIComponent('Bug: '), '_blank', 'noopener')} />
-              <Button label="Share" className="fl-textbtn" variant="ghost" size="sm" icon={<Icon icon={LinkIcon} size="sm" />} onClick={() => toast({ body: 'Sharing is not available yet', uniqueID: 'share-task' })} />
+              />}
+              {fit < 2 && <Button label="Report a bug" className="fl-textbtn" variant="ghost" size="sm" icon={<Icon icon={BugAntIcon} size="sm" />} onClick={reportBug} />}
+              {fit < 1 && <Button label="Share" className="fl-textbtn" variant="ghost" size="sm" icon={<Icon icon={LinkIcon} size="sm" />} onClick={shareTask} />}
               <EnvironmentPopover agent={agent} />
               <Button label={previewOpen ? 'Hide panel' : 'Show panel'} className={previewOpen ? 'fl-panel-toggle is-open' : 'fl-panel-toggle'} variant="ghost" size="sm" isIconOnly icon={<Icon icon={PanelIcon} size="sm" />} onClick={() => setPreviewOpen((v) => !v)} />
             </HStack>

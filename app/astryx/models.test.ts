@@ -224,3 +224,10 @@ test('find-in-thread: matches stay readable in the dark theme, the count is anno
   expect(find).toContain('Match ')
   expect(find).toContain('opener.current')
 })
+
+test('task header folds Share, Report a bug, Open in, branch, folder away in that order as the chat narrows', async () => {
+  const { topbarHidden, topbarItems } = await import('./TopbarFit')
+  expect([1200, 990, 900, 800, 700, 500].map(topbarHidden)).toEqual([0, 1, 2, 3, 4, 5])
+  const labels = topbarItems(3, { share() {}, report() {}, folder: 'proj', branch: 'main' }).map((i) => i.label)
+  expect(labels).toEqual(['Share', 'Report a bug', 'Open in Finder / Terminal'])
+})
