@@ -146,6 +146,18 @@ describe('/api/tasks/:id/messages', () => {
     ])
   })
 
+  test('GET ?since=N sends only the messages after N; a bad or too large N sends all', async () => {
+    const { call } = setup()
+    await call('/api/tasks', 'POST', { goal: goalBody })
+    for (const content of ['a', 'b', 'c']) await call('/api/tasks/task-1/messages', 'POST', { content })
+    const get = async (q: string) => (await (await call(`/api/tasks/task-1/messages${q}`)).json()) as { messages: { content: string }[]; from: number; total: number }
+    expect((await get('')).messages.length).toBe(3)
+    const part = await get('?since=2')
+    expect([part.messages.map((m) => m.content), part.from, part.total]).toEqual([['c'], 2, 3])
+    expect((await get('?since=9')).messages.length).toBe(3)
+    expect((await get('?since=x')).from).toBe(0)
+  })
+
   test('a rejected runTurn returns 502 turn-failed and leaves the goal idle so a retry restarts it', async () => {
     let fail = true
     const { call } = setup({

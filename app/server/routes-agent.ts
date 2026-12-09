@@ -401,7 +401,13 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
   }
 
   async function taskMessages(task: TaskRecord, req: Request): Promise<Response> {
-    if (req.method === 'GET') return json({ messages: task.session.messages })
+    if (req.method === 'GET') {
+      // ?since=N sends only messages from index N on, so a poll does not repeat the whole transcript. `from` says where the slice starts.
+      const all = task.session.messages
+      const raw = new URL(req.url).searchParams.get('since')
+      const since = raw !== null && /^\d+$/.test(raw) && Number(raw) <= all.length ? Number(raw) : 0
+      return json({ messages: since > 0 ? all.slice(since) : all, from: since, total: all.length })
+    }
     if (req.method === 'POST') return appendMessage(task, req)
     return notAllowed()
   }

@@ -920,8 +920,12 @@ function Details({ agent, onOpen }) {
         <Item density="compact" startContent={<Icon icon={DocumentTextIcon} size="sm" />} label="Changes" onClick={() => setOpen((v) => !v)} endContent={loose.length ? <Text type="supporting" color="secondary">{plural(loose.length, 'file')}</Text> : undefined} />
         <Item density="compact" startContent={<Icon icon={BranchGlyph} size="sm" />} label={git?.error ? git.error : git?.branchLabel || 'no branch'} onClick={() => onOpen('changes')} />
         {open && <Text type="supporting" color="secondary">{loose.length ? 'Not committed yet' : 'Nothing uncommitted'}</Text>}
-        {open && loose.map((r) => (
-          <Item key={r.key} density="compact" startContent={<FileMark path={r.path} />} label={r.path} endContent={<Text type="supporting" color="secondary">{r.statusLabel}</Text>} onClick={() => onOpen('changes', r.path)} />
+        {open && loose.some((r) => r.conflicted) && <Text type="supporting" color="secondary">Conflicted</Text>}
+        {open && loose.map((r, i) => (
+          <Fragment key={r.key}>
+            {i > 0 && loose[i - 1].conflicted && !r.conflicted && <Text type="supporting" color="secondary">Other changes</Text>}
+            <Item density="compact" startContent={<FileMark path={r.path} />} label={r.path} endContent={<Text type="supporting" color="secondary">{r.statusLabel}</Text>} onClick={() => onOpen('changes', r.path)} />
+          </Fragment>
         ))}
         {approvals.map((a) => (
           <Item key={a.id} density="compact" label={a.title} description={`${a.summary} ${a.expired ? 'Expired' : `Expires in ${Math.ceil(a.remainingMs / 1000)}s`}. Decide on the approvals page ${openApprovals ? '(⇧⌘A)' : '(link in your terminal)'}.`} endContent={openApprovals ? <Button label="Open approvals" variant="ghost" size="sm" onClick={openApprovals} /> : undefined} />

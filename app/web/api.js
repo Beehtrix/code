@@ -91,9 +91,16 @@ export function createTask(fetchImpl, { text, mode, effort }) {
   return call(fetchImpl, '/api/tasks', { method: 'POST', body: JSON.stringify(body) }).then(must)
 }
 
-export function listMessages(fetchImpl, taskId) {
-  const url = `/api/tasks/${encodeURIComponent(taskId)}/messages`
-  return call(fetchImpl, url).then((r) => must(r).messages ?? [])
+// `have` is the transcript already held: only messages after its second-to-last are asked for (one overlap, so a
+// message still being finished is refreshed), and the reply is merged onto it. A shrunk transcript comes back whole.
+export function listMessages(fetchImpl, taskId, have = []) {
+  const since = Math.max(0, have.length - 1)
+  const url = `/api/tasks/${encodeURIComponent(taskId)}/messages${since > 0 ? `?since=${since}` : ''}`
+  return call(fetchImpl, url).then((r) => {
+    const b = must(r)
+    const got = b.messages ?? []
+    return b.from > 0 && b.from <= have.length ? [...have.slice(0, b.from), ...got] : got
+  })
 }
 
 // effort is optional ('low' | 'medium' | 'high'). The server passes it to Claude.
