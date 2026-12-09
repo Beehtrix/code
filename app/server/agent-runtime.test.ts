@@ -526,6 +526,16 @@ describe('TaskAgent hosted turns', () => {
     expect(agent.busy()).toBe(false)
   })
 
+  test('a call with a string longer than the approval card shows is refused without a card', async () => {
+    let cards = 0
+    const agent = new TaskAgent({ chat: scripted([]), root: taintRoot, dataDir: taintData, approvals: { open: () => String(++cards), status: () => 'approved' }, pollMs: 1 }, 'task-long', 'ask')
+    const call = (n: number) => ({ id: 'w', name: 'write_file', args: { path: 'a.txt', content: 'x'.repeat(n) } })
+    expect(await (agent as any).awaitApproval(call(150_000))).toBe(false)
+    expect(cards).toBe(0)
+    expect(await (agent as any).awaitApproval(call(100_000))).toBe(true)
+    expect(cards).toBe(1)
+  })
+
   test('autopilot never answers a call that sends text to a connector', async () => {
     let cards = 0
     const agent = new TaskAgent({ chat: scripted([]), root: taintRoot, dataDir: taintData, approvals: { open: () => String(++cards), status: () => 'denied', autopilot: () => 'on' }, pollMs: 1 }, 'task-conn', 'autopilot')
