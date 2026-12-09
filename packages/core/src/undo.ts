@@ -106,9 +106,11 @@ function entriesFor(dir: string, task: string): Entry[] {
   const root = jdir(dir)
   if (!existsSync(root)) return []
   const found: { e: Entry; mtime: number }[] = []
+  const seen = new Set<string>()
   for (const name of readdirSync(root)) {
     if (!name.endsWith('.json')) continue
     const file = join(root, name)
+    seen.add(file)
     const st = statSync(file, { throwIfNoEntry: false })
     if (!st) continue
     const sig = `${st.mtimeMs}:${st.size}`
@@ -119,6 +121,7 @@ function entriesFor(dir: string, task: string): Entry[] {
     }
     if (hit.e.key.startsWith(`${task}:`)) found.push(hit)
   }
+  for (const k of parsed.keys()) if (k.startsWith(`${root}/`) && !seen.has(k)) parsed.delete(k)
   return found.sort((x, y) => (y.e.seq ?? 0) - (x.e.seq ?? 0) || y.mtime - x.mtime).map((x) => x.e)
 }
 
