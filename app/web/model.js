@@ -416,8 +416,15 @@ export function goalCard(goal, taskState = null) {
 }
 
 export function duration(ms) {
+  if (ms < 1000) return '<1s'
   const s = Math.max(0, Math.round(ms / 1000))
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+}
+
+// How a command ended when it did not just finish: killed on time, or stopped from outside (130 Ctrl-C, 137 KILL, 143 TERM).
+export const endedOf = (data) => {
+  const last = /(?:^|\n)(exit \d+|timed out)\s*$/.exec(String(data ?? ''))?.[1]
+  return last === 'timed out' || last === 'exit 124' ? 'timed-out' : /^exit (130|137|143)$/.test(last ?? '') ? 'interrupted' : undefined
 }
 
 // Neighbouring calls of one kind become a group. Reading and searching are both exploring.

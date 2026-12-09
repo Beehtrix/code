@@ -13,7 +13,7 @@ import { StatusDot } from '@astryxdesign/core/StatusDot'
 import { Text } from '@astryxdesign/core/Text'
 import { Timer } from '@astryxdesign/core/Timer'
 import { CheckCircleIcon, CheckIcon, ChevronRightIcon, ClipboardDocumentIcon, CommandLineIcon, MinusIcon, XMarkIcon } from '@heroicons/react/24/outline'
-import { planNow, agentState, chainRows, duration, foldRuns, commandFailure, pasteable, plural, stepGroups, stepSummary, toolCalls } from '../web/model.js'
+import { planNow, agentState, chainRows, duration, endedOf, foldRuns, commandFailure, pasteable, plural, stepGroups, stepSummary, toolCalls } from '../web/model.js'
 
 const SHORT = 8
 const link = (label, onClick, key) => <Button key={key} label={label} variant="ghost" size="sm" onClick={onClick} />
@@ -31,7 +31,7 @@ const Line = ({ verb, text, call }) => (
 
 // One look for the state of a subagent or command, here and in the Parallel execution panel.
 export const DOT = { running: 'accent', done: 'success', failed: 'error', 'no-result': 'neutral' }
-const MARKS = { done: [CheckIcon, 'success', 'Done'], failed: [XMarkIcon, 'error', 'Failed'], 'no-result': [MinusIcon, 'secondary', 'No result'] }
+const MARKS = { done: [CheckIcon, 'success', 'Done'], failed: [XMarkIcon, 'error', 'Failed'], 'no-result': [MinusIcon, 'secondary', 'No result'], 'timed-out': [MinusIcon, 'warning', 'Timed out'], interrupted: [MinusIcon, 'warning', 'Interrupted'] }
 export function Mark({ state }) {
   if (state === 'running') return <Spinner size="sm" label="Running" isLabelHidden />
   const [icon, color, label] = MARKS[state]
@@ -128,7 +128,7 @@ function Box({ call, live, folder, onOpen, onPaste, diffOf }) {
   const [diff, setDiff] = useState(false)
   if (call.name === 'Ran') {
     return (
-      <Terminal command={call.target} about={call.about} output={call.data} folder={folder} state={call.running ? (live ? 'Running' : 'No result') : call.status === 'error' ? 'Failed' : 'Done'}>
+      <Terminal command={call.target} about={call.about} output={call.data} folder={folder} state={call.running ? (live ? 'Running' : 'No result') : endedOf(call.data) === 'timed-out' ? 'Timed out' : endedOf(call.data) === 'interrupted' ? 'Interrupted' : call.status === 'error' ? 'Failed' : 'Done'}>
         {s20Action('Copy', 'Copy the command to the clipboard', ClipboardDocumentIcon, () => navigator.clipboard.writeText(call.target))}
         {onPaste && s20Action('Run in terminal tab', 'Show this command in the Terminal panel', CommandLineIcon, () => onOpen('terminal', call.key))}
         {onPaste && pasteable(call.target) && s20Action('Paste into terminal', 'Type the command into the terminal without running it', CommandLineIcon, () => onPaste(call.target))}
@@ -182,7 +182,7 @@ export const Calls = ({ calls, ...on }) =>
 // One action of the chain: a status mark, what it is for in plain words, how long it took, and what plan step it
 // belongs to when that is known. A command's raw line sits under it in mono, wrapped and never cut; it opens to its
 // output. `busy` says this turn works now, so a call with no result yet is running and not lost.
-const stateOf = (call, busy) => (call.running ? (busy ? 'running' : 'no-result') : call.status === 'error' ? 'failed' : 'done')
+const stateOf = (call, busy) => (call.running ? (busy ? 'running' : 'no-result') : (call.name === 'Ran' && endedOf(call.data)) || (call.status === 'error' ? 'failed' : 'done'))
 const wordsOf = (call) => (call.name === 'Ran' ? call.about ?? 'Ran a command' : call.name === 'Not done' && call.about ? `Not run: ${call.about}` : `${call.name === 'Not done' ? 'Not run' : call.name} ${call.target}`)
 function Action({ call, busy, step, ...on }) {
   const state = stateOf(call, busy)
@@ -200,6 +200,7 @@ function Action({ call, busy, step, ...on }) {
               {call.additions > 0 && <span className="fl-pos">+{call.additions}</span>}
               {call.deletions > 0 && <span className="fl-neg">-{call.deletions}</span>}
               {state === 'failed' && call.name !== 'Not done' && <span className="fl-neg">Failed</span>}
+              {(state === 'timed-out' || state === 'interrupted') && <span className="s20-ran-end">{state === 'timed-out' ? 'Timed out' : 'Interrupted'}</span>}
               {step >= 0 && <span className="fl-elapsed fl-plantag">Step {step + 1}</span>}
               <Took state={state} startedAt={call.startedAt} ms={call.ms} />
             </span>

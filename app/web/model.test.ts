@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, chainRows, stepSummary, ago, plainText, readableTitle, planNow, commandFailure } from './model.js'
+import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, endedOf, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, chainRows, stepSummary, ago, plainText, readableTitle, planNow, commandFailure } from './model.js'
 
 describe('truncate and plural', () => {
   test('cuts with an ellipsis only when longer than max', () => {
@@ -681,4 +681,9 @@ test('planNow: marked step, else first unfinished, none when idle', () => {
   expect(planNow([{ done: false }, { done: false, active: true }], true)).toBe(1)
   expect(planNow([{ done: true }], true)).toBe(-1)
   expect(planNow(a, false)).toBe(-1)
+})
+
+test('duration shows <1s for sub-second and endedOf tells a timeout or kill from a plain end', () => {
+  expect([duration(0), duration(400), duration(280000)]).toEqual(['<1s', '<1s', '4m 40s'])
+  expect([endedOf('x\ntimed out'), endedOf('x\nexit 124'), endedOf('exit 143'), endedOf('exit 1'), endedOf('ok')]).toEqual(['timed-out', 'timed-out', 'interrupted', undefined, undefined])
 })
