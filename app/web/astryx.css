@@ -4621,3 +4621,8 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-pr.is-open { color: #1a7f37; }
 .fl-pr.is-merged { color: #8250df; }
 .fl-pr.is-closed { color: #cf222e; }
+.fl-find { padding: 4px 12px; justify-content: flex-end; }
+::highlight(fl-find) { background: rgba(255, 213, 0, 0.45); }
+::highlight(fl-find-now) { background: rgba(255, 140, 0, 0.7); }
+/* Read by screen readers only. */
+.fl-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
