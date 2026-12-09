@@ -506,7 +506,10 @@ export function useAgent() {
   const here = shown === activeId
   const said = here ? messages : NONE
   const flat = useMemo(() => transcriptRows(said), [said])
-  const rows = useMemo(() => groupSteps(flat), [flat])
+  const grouped = useMemo(() => groupSteps(flat), [flat])
+  // A failed turn stays in the thread until the next send, not only in the composer line.
+  const threadNotice = notices[activeId ?? ''] || ''
+  const rows = useMemo(() => (threadNotice && here && !DEMO ? [...grouped, { role: 'notice', key: 'turn-error', text: threadNotice }] : grouped), [grouped, threadNotice, here])
   // A lost server leaves the old task list behind, so nothing in it counts as running.
   const working = !DEMO && lost === '' && active?.working === true
   const sending = flying.includes(activeId)
