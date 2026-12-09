@@ -5,7 +5,7 @@ import { approvalPayload } from './agent-runtime'
 import { cleanEnhanced, enhancePrompt, ENHANCER_SYSTEM } from './enhance'
 import { payloadHash } from './approval'
 import { type AgentSession, createAgentRoutes, MAX_MESSAGE_CHARS } from './routes-agent'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRoutines, nextRun, parseSchedule, type Routine } from './routines'
@@ -521,6 +521,21 @@ describe('routine routes and timer', () => {
     const one = list.find((r: Routine) => r.prompt === 'daily one')
     expect(one).toMatchObject({ lastRun: t.clock.t, lastTask: 'task-9', nextRun: new Date(2026, 11, 13, 9).getTime(), running: false })
     expect(list.find((r: Routine) => r.id === paused.body.id).lastRun).toBeUndefined()
+    t.done()
+  })
+
+  test('a live process holding the lock keeps this one from firing; a dead owner is taken over', async () => {
+    const t = routines()
+    await t.call('/api/routines', 'POST', { prompt: 'locked', schedule: daily })
+    t.clock.t = new Date(2026, 11, 12, 10, 0).getTime()
+    const lock = join(t.dir, 'routines.lock')
+    writeFileSync(lock, String(process.ppid))
+    t.tick()
+    expect(t.fired).toEqual([])
+    writeFileSync(lock, '2147483646')
+    t.tick()
+    expect(t.fired).toEqual(['locked'])
+    expect(readFileSync(lock, 'utf8')).toBe(String(process.pid))
     t.done()
   })
 
