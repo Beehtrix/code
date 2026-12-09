@@ -391,9 +391,10 @@ export function useAgent() {
         await stopTask(fetchImpl, id)
         // The stopped run ends on the server and in this page's own request; send only when both are over.
         for (let i = 0; i < 50; i++) {
-          const list = await listTasks(fetchImpl).catch(() => [])
-          const t = list.find((x) => x.id === id)
-          if (!flights.current.has(id) && !(t?.working || t?.canStop)) break
+          // A failed read says nothing about the run: look again instead of sending into it.
+          const list = await listTasks(fetchImpl).catch(() => null)
+          const t = list?.find((x) => x.id === id)
+          if (list && !flights.current.has(id) && !(t?.working || t?.canStop)) break
           await new Promise((r) => setTimeout(r, 300))
         }
       } catch (err) {
