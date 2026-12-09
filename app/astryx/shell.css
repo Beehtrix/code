@@ -470,3 +470,6 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .s20-command-text.is-open { max-height: 40vh; }
 .s20-command-btn { grid-column: 2; font: 11px/1.4 system-ui, sans-serif; color: var(--color-text-secondary); background: none; border: 0; padding: 0 2px; cursor: pointer; white-space: nowrap; min-width: 4.5em; text-align: right; }
 .s20-command-more { grid-column: 1 / -1; justify-self: start; text-align: left; }
+/* s20-topbar: the title never goes below a readable width; the folder and branch chips cut their names instead of pushing. */
+.fl-topleft > .fl-title { min-width: 120px; flex-shrink: 1; }
+.fl-topleft > .astryx-badge { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }
