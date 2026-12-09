@@ -131,8 +131,8 @@ export function ScheduleDialog({ draft, onClose, onSave }) {
 function RoutineCard({ r, now, onRun, onToggle, onDelete }) {
   return (
     <Card padding={3}>
-      <VStack gap={2}>
-        <HStack gap={2} vAlign="center" hAlign="space-between">
+      <VStack gap={2} hAlign="stretch">
+        <HStack gap={2} vAlign="center" hAlign="between">
           <HStack gap={2} vAlign="center">
             <Text type="label" weight="semibold">{r.name}</Text>
             {r.running && <Badge label="Starting" />}
@@ -164,8 +164,8 @@ export function ScheduledPage({ routines, onNew, onDelete }) {
   const now = Date.now()
   const say = (failed, ok) => toast({ body: failed || ok, uniqueID: 'routine' })
   return (
-    <VStack gap={4} className="fl-scheduled" style={{ height: '100%', overflow: 'auto', padding: 24 }}>
-      <HStack gap={3} vAlign="center" hAlign="space-between">
+    <VStack gap={4} hAlign="stretch" className="fl-scheduled" style={{ height: '100%', overflow: 'auto', padding: 24 }}>
+      <HStack gap={3} vAlign="center" hAlign="between">
         <VStack gap={1}>
           <Heading level={1} type="display-2">Scheduled</Heading>
           <Text color="secondary">Routines start a new task on a schedule, while Flisk Code is open.</Text>
