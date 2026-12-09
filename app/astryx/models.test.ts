@@ -175,3 +175,11 @@ test('takeNow takes the chosen queued message and holds the rest', () => {
   expect(next.t?.held).toBe(true)
   expect(takeNow(q, 't', 9)).toEqual([q, undefined])
 })
+
+test('liveMessage: errors and waiting approvals are urgent, a running turn is polite', () => {
+  expect(liveMessage({ running: true, title: 'Fix' })).toEqual({ text: 'Working on Fix', urgent: false })
+  expect(liveMessage({ running: false })).toEqual({ text: '', urgent: false })
+  expect(liveMessage({ running: true, notice: 'Boom' })).toEqual({ text: 'Boom', urgent: true })
+  expect(liveMessage({ waiting: 'Run ls' }).urgent).toBe(true)
+  expect(liveMessage({ waiting: 'Run ls', notice: 'Boom' }).text).toBe('Boom')
+})
