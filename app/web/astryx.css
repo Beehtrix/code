@@ -4668,3 +4668,28 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 
 /* The native approval card sits over the bottom of the thread: this gap lets the last rows scroll above it. */
 .s20-approval-room { height: 340px; flex: none; }
+/* Waiting row: the title and hint wrap on their own lines; the raw command sits in its own scrolling mono block below. */
+.s20-waiting { flex: none; min-width: 0; position: relative; }
+.s20-waiting-row { flex: none; }
+.s20-waiting-row .fl-act-label { white-space: normal; overflow-wrap: anywhere; }
+.s20-waiting-hint { white-space: normal; overflow-wrap: anywhere; }
+.s20-waiting-cmd { min-width: 0; max-height: 160px; overflow: auto; font-family: var(--font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
+/* The repeat hint is a row of the thread, not part of the sticky composer dock: it scrolls with the thread and never covers it. */
+.s20-hint-row { position: static; z-index: auto; padding: 0 16px 12px; }
+.s20-hint-row:empty { display: none; }
+/* s20-command: a raw command wraps, keeps its line breaks, is capped in height, and its copy button has its own column. */
+.s20-command-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: start; min-width: 0; }
+.s20-command-text { display: block; -webkit-line-clamp: unset; max-height: 7.8em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
+.s20-command-text.is-open { max-height: 40vh; }
+.s20-command-btn { grid-column: 2; font: 11px/1.4 system-ui, sans-serif; color: var(--color-text-secondary); background: none; border: 0; padding: 0 2px; cursor: pointer; white-space: nowrap; min-width: 4.5em; text-align: right; }
+.s20-command-more { grid-column: 1 / -1; justify-self: start; text-align: left; }
+/* s20-topbar: the title never goes below a readable width; the folder and branch chips cut their names instead of pushing. */
+.fl-topleft > .fl-title { min-width: 120px; flex-shrink: 1; }
+.fl-topleft > .astryx-badge { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }
+.s20-interrupted-notice { background: var(--ds-surface-muted, rgba(127,127,127,.12)); border-radius: 8px; padding: 6px 10px; display: flex; gap: 6px; align-items: center; opacity: .9 }
+.s20-interrupted-resolved { opacity: .55 }
+.s20-failed-block { padding: 8px 10px; border: 1px solid var(--color-border-secondary, #2a2c33); border-radius: 8px; }
+/* Composer while a turn runs. The dock under the composer is a blur layer: thread text scrolled behind it showed
+   through below the box. An opaque dock hides it. */
+.fl-chat .astryx-chat-layout > :has(.astryx-chat-composer) { background: var(--color-background-surface); }
+.s20-composer-queue { border-radius: 999px; }
