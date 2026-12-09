@@ -251,7 +251,7 @@ function Rail({ agent, onNewTask, onOpenKey, onSkills, onScheduled, onUsage, usa
     <SideNav
       handleRef={handleRef}
       collapsible
-      resizable={{ defaultWidth: 203, minWidth: 170, maxWidth: 380, autoSaveId: 'flisk-rail-3' }}
+      resizable={{ defaultWidth: 320, minWidth: 220, maxWidth: 520, autoSaveId: 'flisk-rail-5' }}
       header={
         <HStack gap={1} vAlign="center" className="fl-sidehead">
           <HStack gap={2} vAlign="center" className="fl-lights">
