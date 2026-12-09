@@ -240,7 +240,8 @@ export function createUsage(dataDir: string, now: () => number = Date.now) {
       if (fiveHour || sevenDay) limits[id] = { ...(fiveHour ? { fiveHour } : {}), ...(sevenDay ? { sevenDay } : {}), seenAt: l.seenAt }
     }
     const a = saved.active ? saved.accounts[saved.active] : undefined
-    return { range, rows: list, totals, limits, ...(a ? { active: { id: a.id, label: a.label, ...(a.plan ? { plan: a.plan } : {}) } } : {}) }
+    const names = Object.fromEntries(Object.keys(limits).map((id) => [id, { label: saved.accounts[id]?.label ?? id, ...(saved.accounts[id]?.plan ? { plan: saved.accounts[id].plan } : {}), provider: saved.accounts[id]?.provider ?? 'claude-local' }]))
+    return { range, rows: list, totals, limits, names, ...(a ? { active: { id: a.id, label: a.label, ...(a.plan ? { plan: a.plan } : {}) } } : {}) }
   }
 
   /** `busy`: accounts the saved keys count into now. Removing one would only bring it back at the next call. */

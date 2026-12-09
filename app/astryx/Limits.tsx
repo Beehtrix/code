@@ -47,7 +47,7 @@ export function currentLimits(report, now = Date.now()) {
 export function useLimits() {
   const [report, setReport] = useState(null)
   const [, tick] = useState(0)
-  const read = useCallback(() => getUsage(fetchImpl, 'today').then(setReport, () => {}), [])
+  const read = useCallback(() => getUsage(fetchImpl, 'today').then((r) => setReport((old) => ({ ...r, canRefresh: old?.canRefresh })), () => {}), [])
   const refresh = useCallback(() => fetchImpl('/api/usage/refresh', { method: 'POST' }).then((r) => (r.ok ? r.json() : null)).then((r) => r && setReport(r), () => {}), [])
   useEffect(() => {
     if (DEMO) return setReport({ active: { id: 'a', label: 'me@example.com', plan: 'max' }, limits: { a: { fiveHour: { utilization: 0.86, resetsAt: Date.now() / 1000 + 5400 }, sevenDay: { utilization: 0.81, resetsAt: Date.now() / 1000 + 3 * 86400 }, seenAt: Date.now() - 240_000 } } })
@@ -55,7 +55,7 @@ export function useLimits() {
     const timer = setInterval(() => { read(); tick((n) => n + 1) }, 30_000)
     return () => clearInterval(timer)
   }, [read, refresh])
-  return { current: currentLimits(report), refresh: DEMO ? () => {} : refresh, reload: read }
+  return { current: currentLimits(report), canRefresh: report?.canRefresh === true, refresh: DEMO ? () => {} : refresh, reload: read }
 }
 
 function Ring({ u }) {
@@ -89,7 +89,7 @@ export function LimitRing({ limits, onSeeAll }) {
             <Text type="supporting" color="secondary">{resetsRow(x.resetsAt)}</Text>
           </VStack>
         ))}
-        <Text type="supporting" color="secondary">As of {ago(cur.seenAt)}. Read when this opens and after each turn.</Text>
+        <Text type="supporting" color="secondary">As of {ago(cur.seenAt)}. {limits.canRefresh ? 'Read when this opens and after each turn.' : 'Updates after each turn.'}</Text>
         <Button label="See all" variant="ghost" size="sm" onClick={() => { setOpen(false); onSeeAll() }} />
       </VStack>
     }>

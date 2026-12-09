@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { saveKey } from '../../packages/core/src/keystore'
@@ -535,6 +535,17 @@ describe('token usage store (ADR-145)', () => {
     expect((await fetch(s.url + '/api/usage')).status).toBeGreaterThanOrEqual(400)
     expect((await call('/api/usage?range=today', 'GET')).status).toBe(200)
     expect((await call('/api/usage?range=bogus', 'GET')).status).toBe(400)
+  })
+  test('POST /api/usage/refresh does not start claude while Claude (this computer) is off', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fcr-refresh-'))
+    const bin = join(dir, 'claude')
+    writeFileSync(bin, `#!/bin/sh\ntouch ${join(dir, 'ran')}\n`, { mode: 0o700 })
+    const off = start(0, { dataDir: dir, claude: { bin } })
+    try {
+      const res = await fetch(off.url + '/api/usage/refresh', { method: 'POST', headers: { authorization: `Bearer ${off.token}`, 'content-type': 'application/json', origin: off.url } })
+      expect(res.status).toBe(200)
+      expect(existsSync(join(dir, 'ran'))).toBe(false)
+    } finally { off.server.stop(true) }
   })
 })
 
