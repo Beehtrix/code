@@ -612,3 +612,21 @@ export function langOf(path) {
   const ext = /\.([^./]+)$/.exec(String(path ?? ''))?.[1]?.toLowerCase() ?? ''
   return LANGUAGE_ALIAS.get(ext) ?? (ext || 'plaintext')
 }
+
+// Which changed-file lists and files a person opened, per task. Everything starts closed.
+const OPEN_KEY = 'fl-files-open:'
+export function readOpen(task, store = globalThis.localStorage) {
+  try {
+    const v = JSON.parse(store.getItem(OPEN_KEY + task))
+    return v && typeof v === 'object' ? v : {}
+  } catch {
+    return {}
+  }
+}
+export function writeOpen(task, open, store = globalThis.localStorage) {
+  try {
+    const keep = Object.fromEntries(Object.entries(open).filter(([, v]) => v === true))
+    if (Object.keys(keep).length) store.setItem(OPEN_KEY + task, JSON.stringify(keep))
+    else store.removeItem(OPEN_KEY + task)
+  } catch {}
+}

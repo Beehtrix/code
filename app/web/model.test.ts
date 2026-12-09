@@ -592,3 +592,18 @@ test('shift picks a range, cmd toggles, a plain click clears; pinned rows come f
   expect(pickRows(ids, ['a', 'c'], 'c', 'b')).toEqual({ picked: [], anchor: 'b' })
   expect(sidebarTasks([{ id: 'new', updatedAt: 2 }, { id: 'old', updatedAt: 1, pinned: true }]).map((t) => t.id)).toEqual(['old', 'new'])
 })
+
+describe('changed-files open state', () => {
+  test('starts closed, keeps only what is open, per task', async () => {
+    const { readOpen, writeOpen } = await import('./model.js')
+    const m = new Map()
+    const store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k) }
+    expect(readOpen('t1', store)).toEqual({})
+    writeOpen('t1', { '': true, 'a.ts': true, 'b.ts': false }, store)
+    expect(readOpen('t1', store)).toEqual({ '': true, 'a.ts': true })
+    expect(readOpen('t2', store)).toEqual({})
+    writeOpen('t1', { '': false }, store)
+    expect(m.size).toBe(0)
+    expect(readOpen('t1', { getItem: () => '{bad' })).toEqual({})
+  })
+})

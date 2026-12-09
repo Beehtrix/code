@@ -56,6 +56,7 @@ import {
   CpuChipIcon,
   PencilIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
   ChevronUpIcon,
   MicrophoneIcon,
   PaperClipIcon,
@@ -112,7 +113,8 @@ import { RepeatHint, ScheduleDialog, ScheduledPage, useRepeat, useRoutines } fro
 import { createKeyScreen } from '../web/key-screen.js'
 import { call } from '../web/api.js'
 import { mergeDraft } from '../web/task-start.js'
-import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, toolCalls, turns, pickRows } from '../web/model.js'
+import { agentState, matchPath, langOf, plural, ranCommands, shellLines, timed, toolCalls, turns, pickRows, readOpen, writeOpen } from '../web/model.js'
+import { Collapsible } from '@astryxdesign/core/Collapsible'
 import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took } from './Steps'
 import { useOfferParallel, Working } from './Live'
 import { Actions, BranchGlyph, Pinned, useReadAloud } from './Actions'
@@ -422,6 +424,21 @@ function threadRows(rows) {
   return out
 }
 
+// What is open in a changed-files list, remembered per task. Key "" is the list itself, a path is one file's diff.
+function useOpen(task) {
+  const [open, setOpen] = useState(() => readOpen(task))
+  const [seen, setSeen] = useState(task)
+  if (seen !== task) {
+    setSeen(task)
+    setOpen(readOpen(task))
+  }
+  return [open, (key) => setOpen((o) => {
+    const next = { ...o, [key]: !o[key] }
+    writeOpen(task, next)
+    return next
+  })]
+}
+
 // The server only has the diff of files this task changed, so only those rows offer one.
 const diffsOf = (agent) => (path) => {
   const hit = agent.changes?.files.find((f) => f.path === matchPath(agent.changes.files.map((x) => x.path), path))
@@ -430,6 +447,7 @@ const diffsOf = (agent) => (path) => {
 
 function Thread({ agent, onOpen, onPaste }) {
   const { reading, toggle } = useReadAloud(agent.activeId)
+  const [opened, flip] = useOpen(agent.activeId)
   if (!agent.activeId) return null
   const waiting = agent.approvals.find((a) => !a.expired)
   const busy = !agent.demo && !agent.lost && agent.active?.state === 'running'
@@ -500,12 +518,21 @@ function Thread({ agent, onOpen, onPaste }) {
           <Card variant="muted" padding={0} width="100%" className="fl-changes">
             <Item
               density="compact"
-              label={<HStack gap={2} vAlign="center"><Text type="label" weight="semibold">{agent.changes.title}</Text><Delta added={agent.changes.stat.split(' ')[0]} removed={agent.changes.stat.split(' ')[1]} /></HStack>}
-              endContent={<Button label="Undo" variant="ghost" size="sm" className="fl-undo" endContent={<Icon icon={ArrowUturnLeftIcon} size="sm" />} onClick={() => agent.onUndo()} />}
+              label={<HStack gap={2} vAlign="center"><Icon icon={opened[''] ? ChevronDownIcon : ChevronRightIcon} size="sm" /><Text type="label" weight="semibold">{agent.changes.title}</Text><Delta added={agent.changes.stat.split(' ')[0]} removed={agent.changes.stat.split(' ')[1]} /></HStack>}
+              onClick={() => flip('')}
+              endContent={<Button label="Undo" variant="ghost" size="sm" className="fl-undo" endContent={<Icon icon={ArrowUturnLeftIcon} size="sm" />} onClick={(e) => { e?.stopPropagation?.(); agent.onUndo() }} />}
             />
-            <Divider />
-            {agent.changes.files.map((f) => (
-              <Item key={f.path} density="compact" startContent={<FileMark path={f.path} />} label={<span title={f.path}>{f.path.startsWith('/') ? `…/${f.path.split('/').slice(-3).join('/')}` : f.path}</span>} endContent={<Delta added={`+${f.added}`} removed={`-${f.removed}`} />} onClick={() => onOpen('files', f.path)} />
+            {opened[''] && <Divider />}
+            {opened[''] && agent.changes.files.map((f) => (
+              <Collapsible key={f.path} className="fl-step" isOpen={opened[f.path] === true} onOpenChange={() => flip(f.path)} trigger={
+                <span className="fl-line" title={f.path}>
+                  <FileMark path={f.path} />
+                  <span className="fl-line-text">{f.path.startsWith('/') ? `…/${f.path.split('/').slice(-3).join('/')}` : f.path}</span>
+                  <Delta added={`+${f.added}`} removed={`-${f.removed}`} />
+                </span>
+              }>
+                {opened[f.path] === true && <VStack gap={1} hAlign="stretch"><Diff agent={agent} path={f.path} stat={f.stat} /><HStack><Button label="Open file" variant="ghost" size="sm" onClick={() => onOpen('files', f.path)} /></HStack></VStack>}
+              </Collapsible>
             ))}
           </Card>
         </ChatMessage>
@@ -910,18 +937,23 @@ function Preview({ agent, view, focus, sub, picked, files, changed, onOpen, onPa
 
 function Details({ agent, onOpen }) {
   const { git, goal, approvals } = agent
-  const [open, setOpen] = useState(false)
+  const [opened, flip] = useOpen(agent.activeId)
+  const open = opened[''] === true
   // What git has not committed. The Changes tab shows the whole branch.
   const loose = git && !git.error ? git.rows : []
   return (
     <VStack gap={0} className="fl-details">
       <VStack gap={1} className="fl-card">
         <Text as="h2" type="supporting" color="secondary" className="fl-h">Git tools</Text>
-        <Item density="compact" startContent={<Icon icon={DocumentTextIcon} size="sm" />} label="Changes" onClick={() => setOpen((v) => !v)} endContent={loose.length ? <Text type="supporting" color="secondary">{plural(loose.length, 'file')}</Text> : undefined} />
+        <Item density="compact" startContent={<Icon icon={DocumentTextIcon} size="sm" />} label="Changes" onClick={() => flip('')} endContent={loose.length ? <Text type="supporting" color="secondary">{plural(loose.length, 'file')}</Text> : undefined} />
         <Item density="compact" startContent={<Icon icon={BranchGlyph} size="sm" />} label={git?.error ? git.error : git?.branchLabel || 'no branch'} onClick={() => onOpen('changes')} />
         {open && <Text type="supporting" color="secondary">{loose.length ? 'Not committed yet' : 'Nothing uncommitted'}</Text>}
         {open && loose.map((r) => (
-          <Item key={r.key} density="compact" startContent={<FileMark path={r.path} />} label={r.path} endContent={<Text type="supporting" color="secondary">{r.statusLabel}</Text>} onClick={() => onOpen('changes', r.path)} />
+          <Collapsible key={r.key} className="fl-step" isOpen={opened[r.path] === true} onOpenChange={() => flip(r.path)} trigger={
+            <span className="fl-line" title={r.path}><FileMark path={r.path} /><span className="fl-line-text">{r.path}</span><span className="fl-took">{r.statusLabel}</span></span>
+          }>
+            {opened[r.path] === true && <VStack gap={1} hAlign="stretch">{diffsOf(agent)(r.path)}<HStack><Button label="Open in Changes" variant="ghost" size="sm" onClick={() => onOpen('changes', r.path)} /></HStack></VStack>}
+          </Collapsible>
         ))}
         {approvals.map((a) => (
           <Item key={a.id} density="compact" label={a.title} description={`${a.summary} ${a.expired ? 'Expired' : `Expires in ${Math.ceil(a.remainingMs / 1000)}s`}. Decide on the approvals page ${openApprovals ? '(⇧⌘A)' : '(link in your terminal)'}.`} endContent={openApprovals ? <Button label="Open approvals" variant="ghost" size="sm" onClick={openApprovals} /> : undefined} />
