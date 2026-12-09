@@ -27,6 +27,19 @@ export function truncate(text, max = PREVIEW_MAX) {
   return s.length <= max ? s : `${s.slice(0, max - 1)}…`
 }
 
+// A task name from the first prompt: attachments dropped, the first sentence or line, cut at a word, never mid-word.
+export function readableTitle(text, max = 60) {
+  const all = stripAttachments(text).replace(/[ \t]+/g, ' ')
+  if (all.length <= max && !all.includes('\n')) return all
+  const s = all.split('\n').find((l) => l.trim())?.trim() ?? ''
+  if (s.length <= max) return s
+  const sentence = s.match(/^.*?[.!?](?=\s)/)?.[0] ?? s
+  if (sentence.length <= max) return sentence
+  const cut = sentence.slice(0, max - 1)
+  const at = cut.lastIndexOf(' ')
+  return `${(at > max / 2 ? cut.slice(0, at) : cut).replace(/[\s,;:.\-]+$/, '')}…`
+}
+
 export function plural(n, word) {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
@@ -58,7 +71,7 @@ export function sidebarTasks(tasks = [], activeId = null, now = Date.now()) {
       const updatedAt = Number(t.updatedAt) || 0
       return {
         id: String(t.id),
-        title: truncate(stripAttachments(t.title || t.goal?.text) || 'Untitled task', 60),
+        title: readableTitle(t.title || t.goal?.text) || 'Untitled task',
         state,
         stateLabel: TASK_LABEL[state],
         active: t.id === activeId,
