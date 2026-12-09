@@ -452,3 +452,10 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-prettify-status:empty { display: none; }
 
 .fl-now-more { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+
+/* Waiting row: the title and hint wrap on their own lines; the raw command sits in its own scrolling mono block below. */
+.s20-waiting { flex: none; min-width: 0; position: relative; }
+.s20-waiting-row { flex: none; }
+.s20-waiting-row .fl-act-label { white-space: normal; overflow-wrap: anywhere; }
+.s20-waiting-hint { white-space: normal; overflow-wrap: anywhere; }
+.s20-waiting-cmd { min-width: 0; max-height: 160px; overflow: auto; font-family: var(--font-mono, ui-monospace, monospace); overflow-wrap: anywhere; }
