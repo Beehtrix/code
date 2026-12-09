@@ -717,6 +717,7 @@ export class TaskAgent implements AgentSession {
     const url = URL.createObjectURL(new Blob([WORKFLOW_WORKER], { type: 'text/javascript' }))
     const worker = new Worker(url)
     let timer: ReturnType<typeof setTimeout> | undefined
+    let notes = 0 // a script cannot flood the thread with log() calls
     try {
       const done = new Promise<string>((ok, no) => {
         timer = setTimeout(() => no(new Error('the workflow ran over 10 minutes')), WORKFLOW_TIMEOUT_MS)
@@ -730,7 +731,7 @@ export class TaskAgent implements AgentSession {
           if (m.op === 'agent') agent(m.a, m.b).then((v) => reply(v), (err: unknown) => reply(undefined, err instanceof Error ? err.message : String(err)))
           else {
             const text = String(m.a ?? '').replace(/\s+/g, ' ')
-            this.say({ role: 'tool', content: m.op === 'phase' ? `Phase: ${text.slice(0, 120)}` : text.slice(0, 300) })
+            if (++notes <= 500) this.say({ role: 'tool', content: m.op === 'phase' ? `Phase: ${text.slice(0, 120)}` : text.slice(0, 300) })
             reply(undefined)
           }
         }
