@@ -110,7 +110,7 @@ test('12. no credentials: GET / is 403; the launch token is exchanged once for a
   expect((await rawFull({ headers: hostOnly })).status).toBe(403)
   const r = await exchange(s.session.launchToken)
   expect(r.status).toBe(200)
-  expect(r.setCookie).toMatch(/^fc_session=[0-9a-f]{64}; HttpOnly; SameSite=Strict; Path=\/$/)
+  expect(r.setCookie).toMatch(/^fc_session_\d+=[0-9a-f]{64}; HttpOnly; SameSite=Strict; Path=\/$/)
   const cookie = r.setCookie.split(';')[0]
   expect((await rawFull({ headers: { ...hostOnly, cookie } })).status).toBe(200)
   expect((await rawFull({ path: '/api/status', headers: { ...hostOnly, cookie } })).status).toBe(200)

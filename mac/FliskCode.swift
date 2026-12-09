@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   var approvalsItem: NSMenuItem!
   let nativeMark = WKUserScript(source: "document.documentElement.classList.add('native')", injectionTime: .atDocumentStart, forMainFrameOnly: true)
   var generation = 0  // a restart bumps it so the old child's late output is ignored
+  var lifeline: Pipe?
   var unsent = false  // the page holds queued messages that a reload or restart would drop (ADR-142)
 
   var project: String { defaults.string(forKey: "projectDir") ?? NSHomeDirectory() }
@@ -62,7 +63,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
       p.arguments = ["bun", "bin/flisk-code.ts"] + args
       p.currentDirectoryURL = URL(fileURLWithPath: bakedRepoDir)
     }
+    env["FLISK_EXIT_ON_STDIN_EOF"] = "1"
     p.environment = env
+    let life = Pipe(); p.standardInput = life; lifeline = life  // the child stops when this pipe closes, even if the app is force-quit
     let out = Pipe(); p.standardOutput = out; p.standardError = out
     var buffer = "", seen = ""
     out.fileHandleForReading.readabilityHandler = { [weak self] h in
@@ -78,8 +81,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     p.terminationHandler = { [weak self] proc in
       DispatchQueue.main.async {
-        guard let self, self.generation == gen, self.web.url?.host != "127.0.0.1" else { return }
-        self.web.loadHTMLString(self.page("Flisk Code stopped", "<pre class=e>\(self.esc(seen))</pre><p>Exit status \(proc.terminationStatus). Use Flisk Code, Restart.</p>"), baseURL: nil)
+        guard let self, self.generation == gen else { return }
+        self.unsent = false  // the page is gone with the server; nothing is left to protect
+        self.web.loadHTMLString(self.page("Flisk Code stopped", "<pre class=e>\(self.esc(seen))</pre><p>Exit status \(proc.terminationStatus).</p><p><a href=\"flisk-restart:\" style=\"color:#93c5fd\">Restart the server</a></p>"), baseURL: nil)
       }
     }
     do { try p.run(); server = p } catch {
@@ -167,6 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   func stopServer() {
     if let s = server, s.isRunning { s.terminate(); s.waitUntilExit() }
     server = nil
+    try? lifeline?.fileHandleForWriting.close(); lifeline = nil
   }
 
   func applicationWillTerminate(_ n: Notification) { generation += 1; stopServer() }
@@ -289,6 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
   }
 
   func webView(_ w: WKWebView, decidePolicyFor a: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    if a.request.url?.scheme == "flisk-restart" { startServer(); return decisionHandler(.cancel) }
     if isExternal(a.request.url) && (a.navigationType == .linkActivated || a.targetFrame == nil) {
       NSWorkspace.shared.open(a.request.url!); return decisionHandler(.cancel)
     }

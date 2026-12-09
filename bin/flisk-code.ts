@@ -78,6 +78,10 @@ function launch(argv: string[]): void {
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   process.once('SIGHUP', stop)
+  // The Mac app owns our stdin pipe. When it is force-quit or crashes the pipe closes, and we stop instead of being orphaned.
+  if (process.env.FLISK_EXIT_ON_STDIN_EOF === '1') {
+    process.stdin.on('end', stop).on('close', stop).resume()
+  }
 }
 
 function main(argv: string[]): void {
