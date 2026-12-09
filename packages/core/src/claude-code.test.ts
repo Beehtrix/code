@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { checkInit, claudeArgs, claudeEnv, decide, DENY_RULES, hookSettings, readDefinition, toolLine, versionAtLeast, type Where, mcpEntry } from './claude-code'
+import { attribution, COMMIT_LINE, EMOJI, GENERATED_LINE, LINK, checkInit, claudeArgs, claudeEnv, decide, DENY_RULES, hookSettings, readDefinition, toolLine, versionAtLeast, type Where, mcpEntry } from './claude-code'
 import { NO_PROMPT } from './command'
 import { beginWrite, heldWrites, recover, settleWrite } from './journal'
 import { isSecretPath } from './paths'
@@ -56,7 +56,16 @@ describe('what runs', () => {
     expect(JSON.stringify(hooks)).not.toMatch(/Bearer (?!\$FLISK_HOOK_TOKEN)/)
   })
   test('commits and pull requests are labelled Flisk Code', () => {
-    expect(hookSettings(1).attribution).toEqual({ commit: 'Co-Authored-By: Flisk Code <noreply@flisk.si>', pr: 'Generated with Flisk Code' })
+    expect(hookSettings(1).attribution).toEqual({ commit: '🩷 Made with Flisk Code: https://github.com/flisk-sh/code\n\nCo-Authored-By: Flisk Code <noreply@flisk.si>', pr: '🩷 Generated with [Flisk Code](https://github.com/flisk-sh/code)' })
+  })
+  test('attribution off adds nothing, in Claude Code settings and in the instructions', () => {
+    expect(hookSettings(1, false).attribution).toEqual({ commit: '', pr: '' })
+    const off = attribution('sonnet', false)
+    expect(off).not.toContain(LINK)
+    expect(off).toContain('do not add any')
+    const said = (a: boolean) => { const args = claudeArgs({ model: 'sonnet', settingsPath: 's', sessionId: 'i', resume: false, attribution: a }); return args[args.indexOf('--append-system-prompt') + 1]! }
+    expect(said(false)).not.toContain('Co-Authored-By: Flisk')
+    expect(said(true)).toContain(COMMIT_LINE)
   })
   test('init may list EndConversation and nothing else extra', () => {
     const init = { tools: ['Read', 'Glob', 'Grep', 'EndConversation'], mcp_servers: [], permissionMode: 'default', plugins: [] }
@@ -211,4 +220,16 @@ test('claude is told to sign the commits it makes', () => {
   const said = args[args.indexOf('--append-system-prompt') + 1]!
   expect(said).toContain('Co-Authored-By: Claude Sonnet <noreply@anthropic.com>')
   expect(said).toContain('Co-Authored-By: Flisk Code <noreply@flisk.si>')
+})
+
+test('the three footers and the constants', () => {
+  expect([EMOJI, LINK]).toEqual(['🩷', 'https://github.com/flisk-sh/code'])
+  expect(COMMIT_LINE).toBe('🩷 Made with Flisk Code: https://github.com/flisk-sh/code')
+  expect(GENERATED_LINE).toBe('🩷 Generated with [Flisk Code](https://github.com/flisk-sh/code)')
+  const said = attribution('sonnet')
+  // Commit: footer line, blank line, then the trailers last.
+  expect(said).toContain(`${COMMIT_LINE}\n\nCo-Authored-By: Claude Sonnet <noreply@anthropic.com>\nCo-Authored-By: Flisk Code <noreply@flisk.si>\n`)
+  // Pull requests, issues and comments all end with the generated line.
+  for (const cmd of ['gh pr create', 'gh issue create', 'gh issue comment', 'gh pr comment', 'gh pr review']) expect(said).toContain(cmd)
+  expect(said).toContain(`: ${GENERATED_LINE}`)
 })
