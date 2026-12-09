@@ -202,7 +202,7 @@ export function RepeatHint({ repeat, idle = true, onConvert, onNever }) {
       isDismissable
       onDismiss={() => setClosed(repeat.key)}
       endContent={
-        <HStack gap={2}>
+        <HStack gap={2} style={{ flexWrap: 'wrap' }}>
           <Button label="Make it scheduled" size="sm" variant="primary" onClick={() => onConvert(repeat)} />
           <Button label="Do not ask again" size="sm" variant="ghost" onClick={() => onNever(repeat)} />
         </HStack>
