@@ -12,7 +12,7 @@ For agents: pick unticked boxes you can really run, run them, then tick. Do not 
 | Check | Flisk inference | OpenCode Go | Claude (this computer) |
 |---|---|---|---|
 | A reply shows in the thread | `[~]` | `[ ]` | `[x]` owner, 2026-12-06 |
-| A pasted screenshot is read, on the same turn and on the next one (ADR-141) | `[ ]` | `[ ]` | `[~]` real claude 2.1.332 haiku with the app's args and input line, 2026-12-09; not yet through the app's composer |
+| A pasted screenshot is read, on the same turn and on the next one (ADR-141) | `[ ]` | `[ ]` | `[x]` real claude 2.1.332 haiku through the composer (file picker; paste was a synthetic ClipboardEvent), 2026-12-09: 1 and 4 images, 3.99 MB image, 5.2 MB refused in the UI, second turn after page reload, server restart and Stop |
 | Tool calls fold into one group with a status per row | `[~]` | `[ ]` | `[~]` |
 | A command row opens to its output | `[~]` | `[ ]` | `[~]` |
 | "Run in terminal tab" jumps to the panel | `[~]` | `[ ]` | `[ ]` |

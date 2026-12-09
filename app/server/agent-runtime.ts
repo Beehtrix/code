@@ -213,6 +213,8 @@ export class TaskAgent implements AgentSession {
   private claudeSeen = 0
   // The same in transcript messages: this is what is saved, because the history is rebuilt at a restart.
   private claudeRows = 0
+  // Pixels of a turn Claude's session never kept (stopped before it answered): they go again with the next message (ADR-141). Memory only.
+  private unkept: readonly ImagePart[] = []
   // The file this task is saved in, and the version of it this window last read or wrote.
   private fileId: string
   private stamp: string | null = null
@@ -507,6 +509,7 @@ export class TaskAgent implements AgentSession {
   private async runExternal(external: ExternalTurn): Promise<boolean> {
     let finished = true
     const turn = this.pendingUser.splice(0)
+    const images = [...this.unkept, ...turn.flatMap((m) => m.images ?? [])].slice(-4)
     this.stopper = new AbortController()
     // Claude's own session still believes its edits are on disk.
     const told = [...this.undonePaths]
@@ -517,7 +520,7 @@ export class TaskAgent implements AgentSession {
         session: this.claudeSession,
         // The words already name each image ("Attached image: name"); claude-agent sends the pixels, or says it could not (ADR-141).
         prompt: [...this.earlier(), ...note, ...turn.map((m) => textOf(m.content))].join('\n\n'),
-        images: turn.flatMap((m) => m.images ?? []),
+        images,
         mode: this.session.mode,
         effort: this.effort,
         folders: this.folders,
@@ -536,6 +539,7 @@ export class TaskAgent implements AgentSession {
       this.history.push(...turn.map((m) => ({ role: m.role, content: textOf(m.content) })), { role: 'assistant', content: text })
       this.claudeSeen = this.history.length
       this.claudeRows = this.session.messages.length
+      this.unkept = this.claudeSession.started ? [] : images
       // A turn that failed throws before this line, so the note goes with the retry.
       for (const p of told) this.undonePaths.delete(p)
       return finished
