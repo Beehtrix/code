@@ -636,3 +636,28 @@ test('the last finished command keeps what it was for and its raw line', () => {
   ])
   expect(liveWork(rows).last).toMatchObject({ command: 'sed -i x', about: 'Edit the seed', ms: 3990 })
 })
+
+test('the chain at scale and on old threads: 500 actions fold or list in linear time, and no field is required', () => {
+  const same = toolCalls(Array.from({ length: 500 }, (_, i) => ({ key: `m-${i}`, text: `Ran echo ${i}`, call: `c${i}` })))
+  const start = performance.now()
+  const rows = chainRows(same) as any[]
+  expect(rows.map((r) => r.calls.length)).toEqual([494, 1, 1, 1, 1, 1, 1])
+  // Alternating kinds never fold: every action keeps its own row, in order.
+  const mixed = toolCalls(Array.from({ length: 500 }, (_, i) => ({ key: `m-${i}`, text: i % 2 ? `Ran echo ${i}` : `Read /a/${i}`, call: `c${i}` })))
+  const flat = chainRows(mixed) as any[]
+  expect(flat.map((r) => r.calls[0].key)).toEqual(mixed.map((c) => c.key))
+  expect(performance.now() - start).toBeLessThan(200)
+  // An old saved call has no `about` and no end time: it is still a plain row with no made-up time.
+  expect(same[0].about).toBeUndefined()
+  expect(same[0].ms).toBeUndefined()
+  expect(chainRows([])).toEqual([])
+})
+
+test('every command that runs side by side is listed, longest first', () => {
+  const rows = transcriptRows([
+    { role: 'user', content: 'go', at: 1 },
+    { role: 'tool', content: 'Ran sleep 2', call: 'b', about: 'Second', running: true, at: 20 },
+    { role: 'tool', content: 'Ran sleep 1', call: 'a', about: 'First', running: true, at: 10 },
+  ])
+  expect(liveWork(rows).running.map((r: any) => r.about)).toEqual(['First', 'Second'])
+})
