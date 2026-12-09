@@ -136,9 +136,12 @@ const stateOf = (call, busy) => (call.running ? (busy ? 'running' : 'no-result')
 const wordsOf = (call) => (call.name === 'Ran' ? call.about ?? 'Ran a command' : `${call.name === 'Not done' ? 'Not run' : call.name} ${call.target}`)
 function Action({ call, busy, step, ...on }) {
   const state = stateOf(call, busy)
+  const failedRun = call.status === 'error' && call.name === 'Ran'
+  // The output is built when the row is first opened, not for every closed row: 500 actions stay 500 light rows.
+  const [built, build] = useState(failedRun)
   return (
     <li data-call={call.key} className="fl-act-item">
-      <Collapsible key={call.status} className="fl-step fl-act" defaultIsOpen={call.status === 'error' && call.name === 'Ran'} trigger={
+      <Collapsible key={call.status} className="fl-step fl-act" defaultIsOpen={failedRun} onOpenChange={(open) => open && build(true)} trigger={
         <span className="fl-act-row">
           <span className="fl-act-mark"><Mark state={state} /></span>
           <span className="fl-act-body">
@@ -154,7 +157,7 @@ function Action({ call, busy, step, ...on }) {
           </span>
         </span>
       }>
-        <Box call={call} live={busy} {...on} />
+        {built && <Box call={call} live={busy} {...on} />}
       </Collapsible>
     </li>
   )
@@ -172,7 +175,7 @@ export function Steps({ calls, live, busy, stepOf, ...on }) {
   return (
     <ol className="fl-chain" aria-label="Actions, in the order they ran">
       {rows.map((run) =>
-        run.fold ? (
+        run.fold && run.calls.length > 1 ? (
           <li key={run.key}>
             <Collapsible className="fl-step fl-summary" defaultIsOpen={false} trigger={
               <span className="fl-line">

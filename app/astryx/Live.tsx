@@ -16,7 +16,7 @@ function useNow() {
 
 // The end of the chain: "Now" is the action that runs, on the theme's subtle surface, with what it is for and its own
 // time. The command's raw line sits under it. After a quiet half minute "Last activity" says how long it has been and
-// the action that finished last follows as a normal row, so a long wait does not look stuck. A time that was never
+// the action that finished last follows in words (it is the last row of the chain above, so it is not drawn twice), so a long wait does not look stuck. A time that was never
 // written down is left out. Only the Now row is announced when it changes.
 export function Working({ rows }) {
   const now = useNow()
@@ -28,42 +28,48 @@ export function Working({ rows }) {
   return (
     <div className="fl-working">
       <div className="fl-now">
-        <div role="status" aria-live="polite" aria-atomic="true" className="fl-act-row">
+        <div className="fl-act-row">
           <span className="fl-act-mark"><Spinner size="sm" label="Working" isLabelHidden /></span>
           <span className="fl-act-body">
             <span className="fl-line">
               <b className="fl-now-tag">Now</b>
-              <span className="fl-act-label">{words}</span>
+              <span className="fl-act-label" role="status" aria-live="polite" aria-atomic="true">{words}</span>
               {step?.startedAt && <span className="fl-took">{duration(now - step.startedAt)}</span>}
             </span>
-            {step && !agent && step.about && <code className="fl-cmd" title={step.name}>{step.name}</code>}
+            {step && !agent && <code className="fl-cmd" title={step.name}>{step.name}</code>}
           </span>
         </div>
-        {(running.length > 1 || since) && (
-          <span className="fl-line fl-now-meta">
-            {running.length > 1 && <span className="fl-elapsed">+{running.length - 1} more running</span>}
-            {since && <span className="fl-took">{duration(now - since)} total</span>}
-          </span>
+        {/* Actions that run side by side with it are rows too, so none of them is out of sight. */}
+        {running.length > 1 && (
+          <ul className="fl-chain fl-now-more" aria-label="Also running">
+            {running.slice(1, 6).map((r, n) => (
+              <li key={n} className="fl-act-item">
+                <span className="fl-act-row">
+                  <span className="fl-act-mark"><Mark state="running" /></span>
+                  <span className="fl-act-body">
+                    <span className="fl-line">
+                      <span className="fl-act-label">{r.name.startsWith('Agent: ') ? r.name : r.about ?? 'Running a command'}</span>
+                      {r.startedAt && <span className="fl-took">{duration(now - r.startedAt)}</span>}
+                    </span>
+                    {!r.name.startsWith('Agent: ') && <code className="fl-cmd" title={r.name}>{r.name}</code>}
+                  </span>
+                </span>
+              </li>
+            ))}
+            {running.length > 6 && <li className="fl-elapsed">+{running.length - 6} more running</li>}
+          </ul>
         )}
+        {since && <span className="fl-line fl-now-meta"><span className="fl-took">{duration(now - since)} total</span></span>}
       </div>
       {activeAt > 0 && now - activeAt > 30_000 && (
         <div className="fl-quiet">
           <span className="fl-elapsed">Last activity {duration(now - activeAt)} ago</span>
           {last && (
-            <ul className="fl-chain" aria-label="Last finished action">
-              <li className="fl-act-item">
-                <span className="fl-act-row">
-                  <span className="fl-act-mark"><Mark state={last.failed ? 'failed' : 'done'} /></span>
-                  <span className="fl-act-body">
-                    <span className="fl-line">
-                      <span className="fl-act-label">{last.command !== undefined ? last.about ?? 'Ran a command' : last.name}</span>
-                      {last.ms !== undefined && <span className="fl-took">{duration(last.ms)}</span>}
-                    </span>
-                    {last.command !== undefined && <code className="fl-cmd" title={last.command}>{last.command}</code>}
-                  </span>
-                </span>
-              </li>
-            </ul>
+            <span className="fl-line fl-quiet-last">
+              <Mark state={last.failed ? 'failed' : 'done'} />
+              <span className="fl-act-label">{last.failed ? 'Failed last' : 'Finished last'}: {last.command !== undefined ? last.about ?? 'Ran a command' : last.name}</span>
+              {last.ms !== undefined && <span className="fl-took">{duration(last.ms)}</span>}
+            </span>
           )}
         </div>
       )}
