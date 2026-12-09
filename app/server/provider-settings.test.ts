@@ -51,7 +51,7 @@ describe('settings file', () => {
     const dir = mkdtempSync(join(tmpdir(), 'ps-'))
     const path = join(dir, 'provider.json')
     expect(loadSettings(path, base)).toEqual(base)
-    const next = { active: 'opencode-go', providers: { ...base.providers, 'opencode-go': { baseUrl: 'https://opencode.ai/zen/go', model: 'big-model' } } }
+    const next = { active: 'opencode-go', attribution: true, providers: { ...base.providers, 'opencode-go': { baseUrl: 'https://opencode.ai/zen/go', model: 'big-model' } } }
     saveSettings(path, next)
     expect(loadSettings(path, base)).toEqual(next)
     expect(statSync(path).mode & 0o077).toBe(0)
@@ -104,5 +104,29 @@ describe('claude-local preset', () => {
     const cur = base.providers['claude-local']
     expect(validateProvider({ baseUrl: 'http://127.0.0.1:17821', model: 'opus' }, cur, 'claude-local')).toEqual({ ok: true, value: { baseUrl: '', model: 'opus' } })
     for (const model of ['gpt-4', '--dangerously', '']) expect(validateProvider({ model }, cur, 'claude-local').ok).toBe(false)
+  })
+})
+
+describe('attribution setting', () => {
+  test('is on by default, must be a boolean, and can be turned off', () => {
+    expect(base.attribution).toBe(true)
+    expect(validateSettings({ attribution: 'no' }, base).ok).toBe(false)
+    const off = validateSettings({ attribution: false }, base)
+    expect(off.ok && off.value.attribution).toBe(false)
+    const kept = off.ok ? validateSettings({ active: 'flisk' }, off.value) : off
+    expect(kept.ok && kept.value.attribution).toBe(false)
+  })
+  test('an old file without it reads as on, an invalid value keeps the rest', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'attr-'))
+    const file = join(dir, 'provider.json')
+    writeFileSync(file, JSON.stringify({ active: 'opencode-go', providers: {} }))
+    const old = loadSettings(file, base)
+    expect(old.attribution).toBe(true)
+    expect(old.active).toBe('opencode-go')
+    writeFileSync(file, JSON.stringify({ active: 'opencode-go', attribution: 'maybe' }))
+    const bad = loadSettings(file, base)
+    expect([bad.attribution, bad.active]).toEqual([true, 'opencode-go'])
+    writeFileSync(file, JSON.stringify({ active: 'opencode-go', attribution: false }))
+    expect(loadSettings(file, base).attribution).toBe(false)
   })
 })

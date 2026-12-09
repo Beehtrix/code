@@ -92,12 +92,15 @@ export interface ClaudeOpts {
   mcp?: string
   /** Where tokens and limits are counted per account (ADR-145). */
   usage?: UsageStore
+  /** Read at each turn, so a change in Settings applies to the next turn. Default on. */
+  attribution?: () => boolean
 }
 
 type Event = Record<string, any>
 
 export function createClaudeAgent(o: ClaudeOpts) {
   // Plan mode changes nothing, and Flisk cannot tell a server's reads from its writes, so it gets no server there.
+  const attributed = () => o.attribution?.() !== false
   const mcpFor = (t: ClaudeTurn) => (t.mode === 'autopilot' ? undefined : o.mcp)
   const mcpArgs = (t: ClaudeTurn, settingsPath: string) => (mcpFor(t) ? { mcpConfig: `${settingsPath}.mcp` } : {})
   const definition = readDefinition(o.definition)
@@ -246,7 +249,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
       pre: async () => ({ decision: 'deny', reason: 'preflight' }),
     })
     try {
-      const args = claudeArgs({ model, settingsPath, sessionId: randomUUID(), resume: false, version, addDirs: t.folders, ...mcpArgs(t, settingsPath) })
+      const args = claudeArgs({ model, settingsPath, sessionId: randomUUID(), resume: false, version, addDirs: t.folders, attribution: attributed(), ...mcpArgs(t, settingsPath) })
       const r = await launch(bin, args, claudeEnv(o.env, searchPath(), token), 'preflight', (line) => {
         const ev = eventOf(line)
         if (ev?.type === 'assistant' && !hooked) return NO_HOOKS
@@ -482,7 +485,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
     })
     let end: { code: number | null; failure: string | null }
     try {
-      const args = claudeArgs({ model, settingsPath, sessionId, resume: resumed, effort: t.effort, version: info.version, addDirs: where.folders, ...mcpArgs(t, settingsPath) })
+      const args = claudeArgs({ model, settingsPath, sessionId, resume: resumed, effort: t.effort, version: info.version, addDirs: where.folders, attribution: attributed(), ...mcpArgs(t, settingsPath) })
       end = await launch(bin, args, claudeEnv(o.env, searchPath(), token), t.prompt, onLine, t.signal, o.timeoutMs ?? RUN_TIMEOUT_MS)
     } finally {
       over.abort()
@@ -542,7 +545,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
     if (!info) return stopped()
     hooks ??= startHookServer()
     const settingsPath = join(settingsDir, `${randomUUID()}.json`)
-    writeFileSync(settingsPath, JSON.stringify(hookSettings(hooks.port)), { mode: 0o600 })
+    writeFileSync(settingsPath, JSON.stringify(hookSettings(hooks.port, attributed())), { mode: 0o600 })
     try {
       const mcp = mcpFor(t)
       if (mcp) {

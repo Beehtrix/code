@@ -1236,7 +1236,13 @@ function ProviderPanel({ status, setStatus, onSaved }) {
   )
 }
 
-function ProfilePanel({ status }) {
+function ProfilePanel({ status, setStatus }) {
+  const on = status?.attribution !== false
+  const change = async (value) => {
+    setStatus((s) => ({ ...s, attribution: value }))
+    const r = await call(keyFetch, '/api/settings', { method: 'PUT', body: JSON.stringify({ attribution: value }) }).catch(() => null)
+    if (!r?.ok) setStatus((s) => ({ ...s, attribution: !value }))
+  }
   return (
     <VStack gap={3}>
       <Card variant="muted" padding={3}>
@@ -1251,6 +1257,15 @@ function ProfilePanel({ status }) {
             <Text color="secondary">{status?.providers?.find((p) => p.id === status?.active)?.label ?? 'Not set'}</Text>
           </HStack>
         </VStack>
+      </Card>
+      <Card variant="muted" padding={3}>
+        <HStack gap={3} vAlign="center" hAlign="between" style={{ width: '100%' }}>
+          <VStack gap={1}>
+            <Text type="label" weight="semibold">Say Flisk Code made it</Text>
+            <Text type="supporting" color="secondary">Adds a line with a link to Flisk Code to commit messages, pull requests and issues it writes.</Text>
+          </VStack>
+          <Switch label="Say Flisk Code made it" isLabelHidden value={on} isDisabled={!status} onChange={change} />
+        </HStack>
       </Card>
       <Text type="supporting" color="secondary">This is a local profile. Accounts and sign-in are not part of this app yet.</Text>
     </VStack>
@@ -1286,7 +1301,7 @@ function SettingsDialog({ isOpen, onOpenChange, onChanged }) {
         <VStack gap={3} style={{ flex: 1, minWidth: 0, padding: 16 }}>
           <Heading level={2}>{panel === 'profile' ? 'Profile' : 'Providers'}</Heading>
           {loadError && <Text color="secondary">Could not load settings. Try again.</Text>}
-          {panel === 'profile' ? <ProfilePanel status={status} /> : <ProviderPanel status={status} setStatus={setStatus} onSaved={() => { load(); onChanged(); onOpenChange(false) }} />}
+          {panel === 'profile' ? <ProfilePanel status={status} setStatus={setStatus} /> : <ProviderPanel status={status} setStatus={setStatus} onSaved={() => { load(); onChanged(); onOpenChange(false) }} />}
         </VStack>
       </HStack>
     </Dialog>

@@ -95,17 +95,30 @@ export interface ArgsInput {
   version?: string
   /** Folders outside the project that the person allowed for this task (ADR-135). */
   addDirs?: readonly string[]
+  /** Say Flisk Code wrote it (default true). */
+  attribution?: boolean
 }
 
-// Added to Claude's instructions, so a commit made here says who wrote it.
-export function attribution(model: string): string {
+// The icon is a dark tile with a pink >_ prompt. There is no Flisk bot profile on GitHub, so the co-author line stays a
+// plain name and the link goes in the text.
+export const EMOJI = '🩷'
+export const LINK = 'https://github.com/flisk-sh/code'
+export const COMMIT_LINE = `${EMOJI} Made with Flisk Code: ${LINK}`
+export const GENERATED_LINE = `${EMOJI} Generated with [Flisk Code](${LINK})`
+const FLISK_TRAILER = 'Co-Authored-By: Flisk Code <noreply@flisk.si>'
+
+// Added to Claude's instructions, so text made here says who wrote it. With `on` false it says to add nothing.
+export function attribution(model: string, on = true): string {
+  if (!on) return 'You are working inside Flisk Code. The person turned attribution off: do not add any Flisk Code or Co-Authored-By line, footer or trailer to commit messages, pull request descriptions, issues or comments.'
   const name = `Claude ${model.charAt(0).toUpperCase()}${model.slice(1)}`
   return [
     'You are working inside Flisk Code.',
-    'End every git commit message you write with these two lines, once each, after a blank line:',
+    'End every git commit message you write with this, after a blank line: the line below, then a blank line, then the two Co-Authored-By trailers, once each, last of all so GitHub reads them:',
+    COMMIT_LINE,
+    '',
     `Co-Authored-By: ${name} <noreply@anthropic.com>`,
-    'Co-Authored-By: Flisk Code <noreply@flisk.si>',
-    'End every pull request description you write with: Generated with Flisk Code',
+    FLISK_TRAILER,
+    `End every pull request description you write (gh pr create, gh pr edit), and every GitHub issue body or comment you write (gh issue create, gh issue comment), and every pull request comment or review you post (gh pr comment, gh pr review), with this line, after a blank line: ${GENERATED_LINE}`,
   ].join('\n')
 }
 
@@ -126,10 +139,10 @@ export function claudeArgs(a: ArgsInput): string[] {
     '--permission-mode', 'manual', '--tools', AGENT_TOOLS.join(','),
     '--settings', a.settingsPath,
     ...(a.effort ? ['--effort', a.effort] : []),
-    '--append-system-prompt', `${attribution(a.model)}\n${FOLDERS}\n${PLAN}`,
+    '--append-system-prompt', `${attribution(a.model, a.attribution !== false)}\n${FOLDERS}\n${PLAN}`,
     // Subagents do not get the lines above. By default a resumed session also keeps the lines it began with.
     // Both flags were checked in 2.1.332; an older program may not know them.
-    ...(a.version && versionAtLeast(a.version, '2.1.332') ? ['--append-subagent-system-prompt', `${attribution(a.model)}\n${FOLDERS}`, '--system-prompt-snapshot', 'off'] : []),
+    ...(a.version && versionAtLeast(a.version, '2.1.332') ? ['--append-subagent-system-prompt', `${attribution(a.model, a.attribution !== false)}\n${FOLDERS}`, '--system-prompt-snapshot', 'off'] : []),
     ...(a.mcpConfig ? ['--mcp-config', a.mcpConfig] : []),
     ...(a.addDirs?.length ? ['--add-dir', ...a.addDirs] : []),
     '--disallowedTools', ...DENY_RULES,
@@ -142,7 +155,7 @@ export function claudeArgs(a: ArgsInput): string[] {
 export const HOOK_TIMEOUT_SECONDS = 660
 
 /** Per-run settings. They hold no secret: the token comes from the environment of the claude process. */
-export function hookSettings(port: number) {
+export function hookSettings(port: number, attributed = true) {
   const hook = (path: string) => ({
     type: 'http',
     url: `http://127.0.0.1:${port}${path}`,
@@ -152,7 +165,8 @@ export function hookSettings(port: number) {
     onFailure: 'block', // without this a failing hook does not block
   })
   // Replaces Claude Code's own lines on commits and pull requests made from Flisk Code.
-  const attribution = { commit: 'Co-Authored-By: Flisk Code <noreply@flisk.si>', pr: 'Generated with Flisk Code' }
+  // Empty strings make Claude Code add none of its own.
+  const attribution = attributed ? { commit: `${COMMIT_LINE}\n\n${FLISK_TRAILER}`, pr: GENERATED_LINE } : { commit: '', pr: '' }
   return { attribution, hooks: { PreToolUse: [{ matcher: '*', hooks: [hook('/pre')] }], UserPromptSubmit: [{ hooks: [hook('/prompt')] }] } }
 }
 
