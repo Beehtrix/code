@@ -2,6 +2,7 @@
 // loop (loop.ts) and the provider chat into the object routes-agent.ts expects. Approvals are minted on the
 // approval origin (approval.ts, the only minter); this module only waits for the decision and reads status.
 import { fromRemote, loadSkills } from './skills'
+import { copyImages, deleteImages, readImage, saveImages, type Pic } from './images'
 import { deleteThread, loadThreads, saveThread, threadStamp, type Thread } from './threads'
 import type { ChecklistItem, Goal } from '../../packages/core/src/goal'
 import type { Effort } from '../../packages/core/src/policy'
@@ -213,6 +214,8 @@ export class TaskAgent implements AgentSession {
   private claudeSeen = 0
   // The same in transcript messages: this is what is saved, because the history is rebuilt at a restart.
   private claudeRows = 0
+  // Pixels of a turn Claude's session never kept (stopped before it answered): they go again with the next message (ADR-141). Memory only.
+  private unkept: readonly ImagePart[] = []
   // The file this task is saved in, and the version of it this window last read or wrote.
   private fileId: string
   private stamp: string | null = null
@@ -357,7 +360,17 @@ export class TaskAgent implements AgentSession {
   append(msg: Message): void {
     // The transcript row keeps the text; image bytes stay in memory and never reach the thread on disk (ADR-141).
     const { images, ...plain } = msg
-    this.session.append(msg.role === 'user' ? { ...plain, at: Date.now() } : plain)
+    // The bytes are saved beside the thread (owner-only, capped); the row keeps only their ids (ADR-141, item 7).
+    let pics: Pic[] = []
+    if (images?.length && this.o.keepThreads) {
+      try {
+        pics = saveImages(this.o.dataDir, this.id, images)
+      } catch (e) {
+        console.error(`could not save images of task ${this.id}: ${(e as Error).message}`)
+      }
+    }
+    const row = pics.length ? { ...plain, pics } : plain
+    this.session.append(msg.role === 'user' ? { ...row, at: Date.now() } : row)
     // The transcript keeps what was typed; the model gets the skill's text (ADR-129).
     const skipped: string[] = []
     const skill = msg.role === 'user' && this.o.skillsDir ? loadSkills(msg.content, this.o.skillsDir, (name, why) => skipped.push(`Skill ${name} not loaded: ${why}`)) : null
@@ -449,10 +462,19 @@ export class TaskAgent implements AgentSession {
     return removeWorktree(this.o.root, this.o.dataDir, this.wt, force)
   }
 
+  /** The bytes of a picture this task's messages hold, with its type. Null for anything else. */
+  image(id: string): { bytes: Uint8Array; mediaType: string } | null {
+    const pic = this.session.messages.flatMap((m) => m.pics ?? []).find((p) => p.id === id)
+    const bytes = pic ? readImage(this.o.dataDir, this.id, id) : null
+    return pic && bytes ? { bytes, mediaType: pic.mediaType } : null
+  }
+
   // The thread's file goes for good, and nothing writes it again.
   remove(): void {
     this.deleted = true
     deleteThread(this.o.dataDir, this.fileId)
+    // A second copy (another window) shares the id; the file that kept the id owns the pictures.
+    if (this.fileId === this.id) deleteImages(this.o.dataDir, this.id)
   }
 
   meta(): { title?: string; archived: boolean; pinned?: boolean; usage: { input: number; output: number; cacheRead: number; cacheWrite: number }; worktree?: ReturnType<typeof view> } {
@@ -486,6 +508,7 @@ export class TaskAgent implements AgentSession {
     const messages = this.session.messages.slice(0, upTo + 1).map((m) => ({ ...m }))
     const copy = new TaskAgent(this.o, id, 'ask', goal, { id, root: this.o.root, goal, messages, claude: { id: randomUUID(), started: false, seen: 0 }, running: false, createdAt: Date.now(), outside: this.outside, ...(this.wt ? { worktree: { ...this.wt, shared: true } } : {}) })
     copy.taint = this.taint
+    copyImages(this.o.dataDir, this.id, id, messages.flatMap((m) => m.pics ?? []))
     copy.keep()
     return copy
   }
@@ -527,6 +550,7 @@ export class TaskAgent implements AgentSession {
   private async runExternal(external: ExternalTurn): Promise<boolean> {
     let finished = true
     const turn = this.pendingUser.splice(0)
+    const images = [...this.unkept, ...turn.flatMap((m) => m.images ?? [])].slice(-4)
     this.stopper = new AbortController()
     // Claude's own session still believes its edits are on disk.
     const told = [...this.undonePaths]
@@ -535,15 +559,9 @@ export class TaskAgent implements AgentSession {
       const text = await external({
         taskId: this.id,
         session: this.claudeSession,
-        // Claude Code gets no images from here; say so rather than let the text promise one (ADR-141).
-        prompt: [
-          ...this.earlier(),
-          ...note,
-          ...turn.map((m) => {
-            const images = m.images?.length ?? 0
-            return images ? `${textOf(m.content)}\n\n[${images} attached image${images === 1 ? '' : 's'} not passed to this model]` : textOf(m.content)
-          }),
-        ].join('\n\n'),
+        // The words already name each image ("Attached image: name"); claude-agent sends the pixels, or says it could not (ADR-141).
+        prompt: [...this.earlier(), ...note, ...turn.map((m) => textOf(m.content))].join('\n\n'),
+        images,
         mode: this.session.mode,
         effort: this.effort,
         root: this.cwd,
@@ -559,10 +577,11 @@ export class TaskAgent implements AgentSession {
         halt: () => { finished = false },
         onUsage: (u) => this.spend(u),
       })
-      // Words only: an image was never passed on this path, so it must not linger on a history entry either.
+      // Words only: Claude Code keeps the pixels in its own session, so the bytes must not linger on a history entry.
       this.history.push(...turn.map((m) => ({ role: m.role, content: textOf(m.content) })), { role: 'assistant', content: text })
       this.claudeSeen = this.history.length
       this.claudeRows = this.session.messages.length
+      this.unkept = this.claudeSession.started ? [] : images
       // A turn that failed throws before this line, so the note goes with the retry.
       for (const p of told) this.undonePaths.delete(p)
       return finished

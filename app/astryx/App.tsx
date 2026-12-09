@@ -108,6 +108,8 @@ import {
 } from '@heroicons/react/24/outline'
 import { useAgent, openApprovals, DEMO } from './agent'
 import { addFiles, imagesOf, withFiles, MESSAGE_LIMIT } from './attach'
+import { ComposerImages, MessageBody } from './ImageViews'
+import { splitAttached, visionNote } from './images'
 import { ModelPicker } from './ModelPicker'
 import { LimitRing, LimitsBanner, useLimits } from './Limits'
 import { liveMessage, modelCommand, providerFor } from './models'
@@ -537,8 +539,8 @@ function Thread({ agent, onOpen, onPaste }) {
     }
     if (row.role === 'user') {
       return (
-        <ChatMessage key={row.key} sender="user" className="fl-asked" data-call={row.key} metadata={actions(row, row.text, { running })}>
-          <ChatMessageBubble className="fl-user-bubble">{row.text}</ChatMessageBubble>
+        <ChatMessage key={row.key} sender="user" className="fl-asked" data-call={row.key} metadata={actions(row, splitAttached(row.text).words, { running })}>
+          <ChatMessageBubble className="fl-user-bubble"><MessageBody text={row.text} pics={row.pics} task={agent.activeId} /></ChatMessageBubble>
         </ChatMessage>
       )
     }
@@ -707,6 +709,7 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
   const soon = (what) => toast({ body: `${what} is not available yet`, uniqueID: what })
   const prettify = usePrettify({ value, setValue, disabled: agent.demo || agent.lost })
   const [files, setFiles] = useState([])
+  const [refused, setRefused] = useState([])
   const [openModel, setOpenModel] = useState(0)
   const picker = useRef(null)
   // `/model` opens the picker; `/model nexus` (or a provider's label word, like fireworks) switches to it and its
@@ -746,8 +749,11 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
   const attach = async (picked) => {
     const got = await addFiles(files, picked)
     setFiles(got.files)
-    if (got.refused.length) toast({ body: got.refused.join('. '), uniqueID: 'attach' })
+    setRefused(got.refused)
   }
+  const pictures = files.filter((f) => f.image).map((f) => f.image)
+  const blind = pictures.length ? visionNote(agent.status.provider, agent.status.model) : undefined
+  const notes = [...refused, ...(blind ? [blind] : [])]
   // A first turn that failed (429, offline) hands its text back so the person does not retype it.
   useEffect(() => {
     const lost = agent.activeId == null ? undefined : agent.retry[agent.activeId]
@@ -760,12 +766,14 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
     <div className="fl-prettify-status" role="status" aria-live="polite" aria-atomic="true">{prettify.status}</div>
     <ChatComposer
       input={<ChatComposerInput onFiles={attach} />}
-      drawer={files.length || agent.queue ? (
+      drawer={files.length || agent.queue || refused.length ? (
         <ChatComposerDrawer>
           {agent.queue && <Queue agent={agent} />}
+          <ComposerImages images={pictures} onRemove={(name) => setFiles((all) => all.filter((x) => x.name !== name))} />
           <HStack gap={1} wrap="wrap">
-            {files.map((f) => <Token key={f.name} label={f.name} icon={<Icon icon={PaperClipIcon} size="sm" />} onRemove={() => setFiles((all) => all.filter((x) => x !== f))} />)}
+            {files.filter((f) => !f.image).map((f) => <Token key={f.name} label={f.name} icon={<Icon icon={PaperClipIcon} size="sm" />} onRemove={() => setFiles((all) => all.filter((x) => x !== f))} />)}
           </HStack>
+          {notes.length > 0 && <Text type="supporting" color="secondary" className="fl-attach-note" role="status">{notes.join(' ')}</Text>}
         </ChatComposerDrawer>
       ) : undefined}
       sendButton={agent.willQueue ? <ComposerQueueButton /> : undefined}
@@ -784,6 +792,7 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
           return toast({ body: `Message and files are over ${MESSAGE_LIMIT} characters. Remove a file or shorten the text.`, uniqueID: 'attach' })
         }
         setFiles([])
+        setRefused([])
         prettify.forget()
         const ok = await agent.send(message, imagesOf(files), { words: text, names: files.map((f) => f.name) })
         // The composer empties itself on submit, so nothing to clear on success. A failed follow-up comes back through

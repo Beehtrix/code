@@ -98,6 +98,21 @@ export interface ArgsInput {
   addDirs?: readonly string[]
   /** Say Flisk Code wrote it (default true). */
   attribution?: boolean
+  /** The prompt on stdin is one stream-json user line (see `userLine`), so it can carry images (ADR-141). */
+  json?: boolean
+}
+
+/** The first Claude Code that was run with an image block on stdin; older ones get the words only. */
+export const IMAGES_FROM = '2.1.332'
+export const imagesSupported = (version: string | undefined): boolean => !!version && versionAtLeast(version, IMAGES_FROM)
+
+/** The image types a message may carry (the message route, the saved thread and Claude Code's stdin agree on them). */
+export const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
+
+/** One stream-json user message: the words, then each image as a base64 block. Same caps as the message route (4, png/jpeg/webp/gif). */
+export function userLine(text: string, images: readonly { mediaType: string; base64: string }[]): string {
+  const blocks = images.filter((i) => IMAGE_TYPES.has(i.mediaType)).slice(0, 4).map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.base64 } }))
+  return `${JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text }, ...blocks] } })}\n`
 }
 
 // The icon is a dark tile with a pink >_ prompt. There is no Flisk bot profile on GitHub, so the co-author line stays a
@@ -135,7 +150,7 @@ const PLAN = 'The person follows your work through your to-do list. For any requ
 /** The whole command line. The prompt goes on stdin. There is no permission-skipping flag or mode, ever. */
 export function claudeArgs(a: ArgsInput): string[] {
   return [
-    '-p', '--model', a.model, '--output-format', 'stream-json', '--verbose',
+    '-p', ...(a.json ? ['--input-format', 'stream-json'] : []), '--model', a.model, '--output-format', 'stream-json', '--verbose',
     '--restricted', '--setting-sources', '', '--strict-mcp-config', '--disable-slash-commands', '--permission-prompts', 'none',
     '--permission-mode', 'manual', '--tools', AGENT_TOOLS.join(','),
     '--settings', a.settingsPath,

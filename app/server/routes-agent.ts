@@ -41,6 +41,8 @@ export interface AgentSession {
   /** The person's own name for the task, and whether they put it away. */
   meta?(): { title?: string; archived: boolean; pinned?: boolean; usage?: { input: number; output: number; cacheRead: number; cacheWrite: number } }
   setMeta?(patch: { title?: string; archived?: boolean; pinned?: boolean }): void
+  /** A saved picture of one of this task's messages (ADR-141). */
+  image?(id: string): { bytes: Uint8Array; mediaType: string } | null
   /** Deletes what was saved of the task. */
   remove?(): void
   /** When the last message was written, or when the task was made. */
@@ -464,9 +466,10 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
     const msgMatch = /^\/api\/tasks\/([^/]+)\/messages$/.exec(pathname)
     const stopMatch = /^\/api\/tasks\/([^/]+)\/stop$/.exec(pathname)
     const modeMatch = /^\/api\/tasks\/([^/]+)\/mode$/.exec(pathname)
+    const picMatch = /^\/api\/tasks\/([^/]+)\/images\/([a-f0-9]{32})$/.exec(pathname)
     const markMatch = /^\/api\/tasks\/([^/]+)\/(fork|pin|open-folder)$/.exec(pathname)
     const taskMatch = /^\/api\/tasks\/([^/]+)$/.exec(pathname)
-    const owned = pathname === '/api/tasks' || taskMatch !== null || pathname === '/api/diff' || msgMatch !== null || stopMatch !== null || modeMatch !== null || markMatch !== null || pathname === '/api/autopilot' || pathname === '/api/approvals' || pathname === '/api/undo' || pathname === '/api/enhance'
+    const owned = pathname === '/api/tasks' || picMatch !== null || taskMatch !== null || pathname === '/api/diff' || msgMatch !== null || stopMatch !== null || modeMatch !== null || markMatch !== null || pathname === '/api/autopilot' || pathname === '/api/approvals' || pathname === '/api/undo' || pathname === '/api/enhance'
     if (!owned) return null
     try {
       if (pathname === '/api/tasks') {
@@ -492,6 +495,13 @@ export function createAgentRoutes(deps: AgentRouteDeps) {
         const task = lookup(msgMatch[1])
         if (!task) return json({ error: 'unknown task' }, 404)
         return await taskMessages(task, req)
+      }
+      if (picMatch) {
+        if (req.method !== 'GET') return notAllowed()
+        const pic = lookup(picMatch[1]!)?.session.image?.(picMatch[2]!)
+        if (!pic) return json({ error: 'unknown image' }, 404)
+        // The type comes from the saved row (an allow-listed image type), and the browser may not guess another.
+        return new Response(pic.bytes, { headers: { ...HEADERS, 'content-type': pic.mediaType, 'content-disposition': 'inline', 'cache-control': 'private, max-age=3600' } })
       }
       if (stopMatch) {
         if (req.method !== 'POST') return notAllowed()

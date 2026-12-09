@@ -786,3 +786,21 @@ describe('pull requests in the task summary', () => {
     expect((await list(call)).pullRequests).toBeUndefined()
   })
 })
+
+describe('saved pictures (ADR-141)', () => {
+  const png = new Uint8Array([137, 80, 78, 71])
+  const withImage = () => setup({ openSession: (taskId) => ({ ...fakeSession(taskId), image: (id) => (id === 'a'.repeat(32) ? { bytes: png, mediaType: 'image/png' } : null) }) })
+  test('GET serves the bytes with the saved type and nosniff; unknown ids and other methods are refused', async () => {
+    const { call } = withImage()
+    const id = ((await (await call('/api/tasks', 'POST', { goal: goalBody })).json()) as { id: string }).id
+    const ok = await call(`/api/tasks/${id}/images/${'a'.repeat(32)}`)
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get('content-type')).toBe('image/png')
+    expect(ok.headers.get('x-content-type-options')).toBe('nosniff')
+    expect([...new Uint8Array(await ok.arrayBuffer())]).toEqual([...png])
+    expect((await call(`/api/tasks/${id}/images/${'b'.repeat(32)}`)).status).toBe(404)
+    expect((await call(`/api/tasks/nope/images/${'a'.repeat(32)}`)).status).toBe(404)
+    expect(await call(`/api/tasks/${id}/images/..%2F..%2Fkey`)).toBeNull()
+    expect((await call(`/api/tasks/${id}/images/${'a'.repeat(32)}`, 'DELETE')).status).toBe(405)
+  })
+})

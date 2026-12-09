@@ -6,7 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { existsSync, readFileSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, isAbsolute, join } from 'node:path'
-import { checkInit, claudeArgs, claudeEnv, decide, hookSettings, INIT_MODE, mcpEntry, readDefinition, toolLine, versionAtLeast, type Where } from '../../packages/core/src/claude-code'
+import { checkInit, claudeArgs, claudeEnv, decide, hookSettings, imagesSupported, INIT_MODE, mcpEntry, readDefinition, toolLine, userLine, versionAtLeast, type Where } from '../../packages/core/src/claude-code'
 import { appendDecision, beginWrite, heldWrites, settleWrite } from '../../packages/core/src/journal'
 import { isInside, realpathOfExisting } from '../../packages/core/src/paths'
 import type { ToolCall } from '../../packages/core/src/provider'
@@ -58,6 +58,8 @@ export interface ClaudeTurn {
   /** Claude Code's session for this task. `started` turns true once Claude has answered in it. */
   session: { id: string; started: boolean }
   prompt: string
+  /** Pasted screenshots of this turn (ADR-141). Sent as image blocks when Claude Code can take them; never logged. */
+  images?: readonly { name: string; mediaType: string; base64: string }[]
   mode: Mode
   effort?: Effort
   /** The folder this task works in: its own worktree (ADR-146). Absent: the project root. */
@@ -488,8 +490,12 @@ export function createClaudeAgent(o: ClaudeOpts) {
     })
     let end: { code: number | null; failure: string | null }
     try {
-      const args = claudeArgs({ model, settingsPath, sessionId, resume: resumed, effort: t.effort, version: info.version, addDirs: where.folders, attribution: attributed(), ...mcpArgs(t, settingsPath) })
-      end = await launch(bin, args, claudeEnv(o.env, searchPath(), token), t.prompt, onLine, t.signal, o.timeoutMs ?? RUN_TIMEOUT_MS, root)
+      // Images ride on one stream-json line; Claude Code keeps them in its own session for later turns. Older programs get the words and are told.
+      const n = t.images?.length ?? 0
+      const json = n > 0 && imagesSupported(info.version)
+      const args = claudeArgs({ model, settingsPath, sessionId, resume: resumed, effort: t.effort, version: info.version, addDirs: where.folders, attribution: attributed(), json, ...mcpArgs(t, settingsPath) })
+      const input = json ? userLine(t.prompt, t.images!) : n ? `${t.prompt}\n\n[${n} attached image${n === 1 ? '' : 's'} not passed to this model]` : t.prompt
+      end = await launch(bin, args, claudeEnv(o.env, searchPath(), token), input, onLine, t.signal, o.timeoutMs ?? RUN_TIMEOUT_MS, root)
     } finally {
       over.abort()
       off()
@@ -567,7 +573,7 @@ export function createClaudeAgent(o: ClaudeOpts) {
       if (t.signal.aborted) return stopped()
       // Every further round needs another folder allowed by the person. What ran counts for the whole turn.
       const done = { ran: false, acted: false }
-      for (let turn = t; ; turn = { ...t, prompt: reopened(t.folders) }) {
+      for (let turn = t; ; turn = { ...t, images: undefined, prompt: reopened(t.folders) }) {
         const answer = await work(bin, hooks, settingsPath, model, turn, info, done)
         if (answer !== null) return answer
       }

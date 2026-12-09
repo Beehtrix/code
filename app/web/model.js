@@ -161,7 +161,7 @@ export function transcriptRows(messages = []) {
       return
     }
     steps = null
-    rows.push({ kind: 'message', key: `m-${i}`, role: m.role, label: ROLE_LABEL[m.role] ?? String(m.role), text, ...(m.at ? { at: m.at } : {}), ...(m.pinned ? { pinned: true } : {}) })
+    rows.push({ kind: 'message', key: `m-${i}`, role: m.role, label: ROLE_LABEL[m.role] ?? String(m.role), text, ...(m.at ? { at: m.at } : {}), ...(m.pinned ? { pinned: true } : {}), ...(Array.isArray(m.pics) && m.pics.length ? { pics: m.pics } : {}) })
   })
   for (const r of rows) {
     if (r.role === 'assistant' && SESSION_NOTICE.test(r.text)) r.role = 'notice'

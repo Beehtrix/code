@@ -50,7 +50,7 @@ test('a JSON body that is not an object is a 400 with a clear message, not a raw
 test('chat route serves the exact CSP and frame headers', async () => {
   const r = await call('/', 'GET')
   expect(r.headers.get('content-security-policy')).toBe(
-    "default-src 'self'; script-src 'self'; img-src 'none'; connect-src 'self'; form-action 'none'; base-uri 'none'" +
+    "default-src 'self'; script-src 'self'; img-src 'self' blob:; connect-src 'self'; form-action 'none'; base-uri 'none'" +
       `; style-src 'self' ${ASTRYX_STYLE_HASHES.map((h) => `'${h}'`).join(' ')}`,
   )
   expect(r.headers.get('x-frame-options')).toBe('DENY')
