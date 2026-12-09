@@ -88,9 +88,10 @@ describe('subagents fan-out for any provider', () => {
       "const answers = await parallel([1, 2].map((i) => () => agent('task ' + i, { label: 'A' + i })))",
       "return answers.join(' | ')",
     ].join('\n')
+    let cards = 0
     const wf = (): Reply => ({ text: '', model: 'test', toolCalls: [{ id: 'w1', name: 'workflow', args: { script } }] })
     const agent = new TaskAgent(
-      { chat: scripted([wf(), says('answer 1'), says('answer 2'), says('final')]), root, dataDir: data, approvals: { open: () => 'appr', status: () => 'pending', autopilot: () => 'on' }, pollMs: 1 },
+      { chat: scripted([wf(), says('answer 1'), says('answer 2'), says('final')]), root, dataDir: data, approvals: { open: () => { cards++; return 'appr' }, status: () => 'approved', autopilot: () => 'on' }, pollMs: 1 },
       'task-wf',
       'autopilot',
     )
@@ -104,6 +105,7 @@ describe('subagents fan-out for any provider', () => {
     const result = history.find((m) => m.tool_call_id === 'w1')?.content ?? ''
     expect(result).toContain('"ok":true')
     expect(result).toContain('answer 1 | answer 2')
+    expect(cards).toBe(1) // Autopilot did not answer the script's card
     rmSync(root, { recursive: true, force: true })
     rmSync(data, { recursive: true, force: true })
   })
@@ -113,7 +115,7 @@ describe('subagents fan-out for any provider', () => {
     const data = mkdtempSync(join(tmpdir(), 'agent-rt-wf2-data-'))
     const wf = (): Reply => ({ text: '', model: 'test', toolCalls: [{ id: 'w2', name: 'workflow', args: { script: 'this is not javascript(' } }] })
     const agent = new TaskAgent(
-      { chat: scripted([wf(), says('final')]), root, dataDir: data, approvals: { open: () => 'appr', status: () => 'pending', autopilot: () => 'on' }, pollMs: 1 },
+      { chat: scripted([wf(), says('final')]), root, dataDir: data, approvals: { open: () => 'appr', status: () => 'approved', autopilot: () => 'on' }, pollMs: 1 },
       'task-wf2',
       'autopilot',
     )
@@ -121,6 +123,29 @@ describe('subagents fan-out for any provider', () => {
     await agent.run()
     const history = (agent as unknown as { history: Array<{ tool_call_id?: string; content: string }> }).history
     expect(history.find((m) => m.tool_call_id === 'w2')?.content).toContain('does not compile')
+    rmSync(root, { recursive: true, force: true })
+    rmSync(data, { recursive: true, force: true })
+  })
+
+  test('a workflow script that loops forever is stopped and its sub-agents are aborted', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'agent-rt-wf3-root-'))
+    const data = mkdtempSync(join(tmpdir(), 'agent-rt-wf3-data-'))
+    const script = "const p = agent('slow'); await new Promise((r) => setTimeout(r, 50)); while (true) {}"
+    const wf = (): Reply => ({ text: '', model: 'test', toolCalls: [{ id: 'w3', name: 'workflow', args: { script } }] })
+    const chat = (async (req: { messages: Array<{ role: string; content?: string }> }) => {
+      if (req.messages[0]?.content?.startsWith('You are one of several')) {
+        return new Promise(() => undefined) // never answers: only the abort can end this sub-agent
+      }
+      return req.messages.some((m) => m.role === 'tool') ? says('final') : wf()
+    }) as never
+    const agent = new TaskAgent({ chat, root, dataDir: data, approvals: { open: () => 'appr', status: () => 'approved' }, pollMs: 1 }, 'task-wf3', 'ask')
+    agent.append({ role: 'user', content: 'run it' })
+    const run = agent.run()
+    await new Promise((r) => setTimeout(r, 400))
+    agent.stop()
+    await run
+    const rows = agent.messages as Array<{ parent?: string; done?: string; detail?: string }>
+    expect(rows.find((m) => m.parent === 'w3-0' && m.done)?.detail).toContain('stopped')
     rmSync(root, { recursive: true, force: true })
     rmSync(data, { recursive: true, force: true })
   })
