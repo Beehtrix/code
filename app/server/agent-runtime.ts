@@ -21,6 +21,7 @@ import { Session, type Message, type PendingApproval, type ToolCall as SessionCa
 import { createExecutor } from '../../packages/core/src/tools/executor'
 import { listChanges, taskDiff, undoTask } from '../../packages/core/src/undo'
 import { planOf, type ClaudeTurn } from './claude-agent'
+import { CARD_MAX_CHARS } from './approval'
 import type { AgentSession } from './routes-agent'
 
 // A command result is JSON for the model; the person reads what it printed.
@@ -106,6 +107,11 @@ export interface RuntimeOpts {
 export function approvalPayload(taskId: string, call: { name: string; args: unknown }) {
   return { task: taskId, tool: call.name, args: call.args }
 }
+
+const overCard = (v: unknown): boolean =>
+  typeof v === 'string' ? v.length > CARD_MAX_CHARS
+    : Array.isArray(v) ? v.some(overCard)
+    : v !== null && typeof v === 'object' && Object.values(v).some(overCard)
 
 const MAX_STEPS = 50
 const MAX_EARLIER_CHARS = 40_000
@@ -767,6 +773,8 @@ export class TaskAgent implements AgentSession {
     if (this.session.mode === 'autopilot' && call.name !== 'web_fetch' && call.name !== 'add_folder' && call.name !== 'workflow' && !isConnector(call.name) && !call.name.startsWith('mcp__') && !this.session.messages.some(fromRemote) && this.o.approvals.autopilot?.() === 'on') {
       return gone?.aborted ? false : 'auto'
     }
+    // The card shows at most CARD_MAX_CHARS of a string, so a call with a longer one could be approved partly unseen.
+    if (overCard(call.args)) return false
     const key = this.outside ? null : exactKey(call, this.o.root)
     if (key !== null && this.grants.has(key)) {
       if (gone?.aborted) return false
