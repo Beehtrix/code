@@ -108,7 +108,7 @@ export function start(port = 0, deps: Deps = {}) {
   const pinNow = () => ({ provider: settings.active, model: settings.providers[settings.active].model })
   const chatFor = (pin?: { provider: string; model: string }): ChatFn => withTextTools(async ({ messages, tools }) => {
     const preset = pin ? presetOf(pin.provider) : null
-    const p = preset && pin ? { id: preset.id, label: preset.label, keyPath: keyPathFor(preset.keyFile), ...settings.providers[preset.id], model: pin.model } : activeProvider()
+    const p = preset && pin ? { id: preset.id, label: preset.label, keyPath: keyPathFor(preset.keyFile), ...settings.providers[preset.id], model: pin.model || settings.providers[preset.id].model } : activeProvider()
     const key = loadKey(p.keyPath)
     if (!key) throw Object.assign(new Error('no key'), { code: 'no-key' })
     if (!p.model) throw new Error('choose a model')
@@ -150,7 +150,7 @@ export function start(port = 0, deps: Deps = {}) {
     chatFor,
     external: (pin) => {
       if ((pin?.provider ?? settings.active) !== 'claude-local') return null
-      const model = pin?.model ?? settings.providers['claude-local'].model
+      const model = pin?.model || settings.providers['claude-local'].model
       // No silent fallback to another provider (ADR-120): a saved choice that is turned off says so.
       if (!claudeOn()) return () => Promise.reject(new AgentError('Claude (this computer) is turned off. Turn it on in the model picker, or choose another model.'))
       return (turn) => claude().run(model, turn)
