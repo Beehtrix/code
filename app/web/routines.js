@@ -22,7 +22,7 @@ export const stripAttachments = (text) => String(text ?? '').split(/\n*Attached 
 export function draftOf(task, messages = []) {
   const first = messages.find((m) => m?.role === 'user' && stripAttachments(m.content) !== '')
   const prompt = stripAttachments(first?.content) || stripAttachments(task?.goal?.text) || stripAttachments(task?.title)
-  return { name: String(task?.title ?? '').trim() || prompt.slice(0, 60), prompt }
+  return { name: stripAttachments(task?.title) || prompt.slice(0, 60), prompt }
 }
 
 const words = (norm) => (norm === '' ? [] : norm.split(' '))
