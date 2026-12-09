@@ -213,7 +213,7 @@ test('claude is told to sign the commits it makes', () => {
   expect(said).toContain('Co-Authored-By: Flisk Code <noreply@flisk.si>')
 })
 
-describe('a read-only Bash line runs without a card (ADR-146)', () => {
+describe('a read-only Bash line runs without a card (docs/known-limits.md)', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-ro-')))
   const outside = realpathSync(mkdtempSync(join(tmpdir(), 'cc-ro-out-')))
   for (const d of ['src', '.git', 'data']) mkdirSync(join(root, d))

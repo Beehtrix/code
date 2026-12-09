@@ -180,7 +180,7 @@ export interface Where {
   mcp?: string
   /** Real paths of the other folders this run was started with (ADR-135). */
   folders?: readonly string[]
-  /** Where the command runs, as Claude Code reports it. Without it no Bash line counts as read-only (ADR-146). */
+  /** Where the command runs, as Claude Code reports it. Without it no Bash line counts as read-only (docs/known-limits.md). */
   cwd?: string
 }
 

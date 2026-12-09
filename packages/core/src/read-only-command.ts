@@ -1,4 +1,4 @@
-// ADR-146: a Claude Code `Bash` line that is plainly read-only runs without a card. Strict on purpose: a line this file
+// docs/known-limits.md: a Claude Code `Bash` line that is plainly read-only runs without a card. Strict on purpose: a line this file
 // does not fully understand is not allowed here, so it asks as before. No IO beyond resolving paths.
 import { realpathSync } from 'node:fs'
 import { resolve } from 'node:path'

@@ -212,7 +212,7 @@ describe.skipIf(!posix)('a coding turn', () => {
     expect((await a.transcript(id)).find((m) => m.content.startsWith('Not done: Bash'))?.about).toBe('Make the marker file')
   })
 
-  test('a read-only command runs without a card and is in the thread; one with a redirect still asks (ADR-146)', async () => {
+  test('a read-only command runs without a card and is in the thread; one with a redirect still asks (docs/known-limits.md)', async () => {
     writeFileSync(at('a.txt'), 'blue')
     const a = app()
     const id = await a.task()
