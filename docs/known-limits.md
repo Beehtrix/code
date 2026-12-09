@@ -119,3 +119,7 @@ What is recorded is which subagents one reply started (Claude's own, or a provid
 - **Reporting.** [SECURITY.md](../SECURITY.md) asks reporters not to open a public issue. Its private reporting channel is still an owner placeholder.
 - **Stop and hosted models.** Stop ends a running command and starts nothing new. A model request already sent is left to end, and its answer is dropped. A `web_fetch` already running ends on its own.
 - **Allowed commands** (ADR-132) match the command line, not what it runs. A shell command that fetches from the network does not count as outside content.
+
+### Screen readers and logs
+
+The Astryx page announces a running turn, a finished turn, errors and waiting approvals through hidden live regions; this was not tried with VoiceOver. Prettify exists only in the older page (app/web), not in Astryx. The server writes `~/.flisk-code/flisk-code.log` (1 MB, one old file, keys cut out); the Mac app also keeps stdout and stderr in `~/.flisk-code/server.log` (last run in `.1`, link lines left out). The Mac change was only syntax-checked, not run.

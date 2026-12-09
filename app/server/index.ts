@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { chat, MAX_TOKENS_CAP, type Msg } from '../../packages/core/src/provider'
 import type { ChatFn } from '../../packages/core/src/loop'
 import { withTextTools } from '../../packages/core/src/text-tools'
+import { createFileLog } from './filelog'
 import { loadKey, redact, saveKey } from '../../packages/core/src/keystore'
 import { createGoal, start as startGoal } from '../../packages/core/src/goal'
 import { guard, type GuardOpts } from './guard'
@@ -98,6 +99,7 @@ export function start(port = 0, deps: Deps = {}) {
   const offered = (p: (typeof PRESETS)[number]) => !p.agent || claudeOn()
   const approvalsLink = `${approval.url}/#${approvalSecret}`
   // Token usage per provider, account and model (ADR-145). Every call of a keyed provider is counted here.
+  const filelog = createFileLog(dataDir, (line) => savedKeys().reduce((out, k) => redact(out, k), line))
   const usage = createUsage(dataDir)
   const counted = <T extends { model: string; usage?: { input: number; output: number; cached?: number } }>(p: { id: string; label: string; model: string }, key: string, r: T): T => {
     const u = r.usage
@@ -164,7 +166,11 @@ export function start(port = 0, deps: Deps = {}) {
     runTurn: runtime.runTurn,
     // Claude on this computer has no plain chat call here, so Prettify needs a model with a key.
     enhance: (text) => (settings.active === 'claude-local' ? Promise.reject(Object.assign(new Error('Prettify needs a model with a key; Claude on this computer is not used for it.'), { code: 'enhance-unavailable' })) : enhancePrompt(chatFn, text)),
-    log: (line) => console.error(savedKeys().reduce((out, k) => redact(out, k), line)),
+    log: (line) => {
+      const clean = savedKeys().reduce((out, k) => redact(out, k), line)
+      console.error(clean)
+      filelog.write(clean)
+    },
   })
 
   // A routine starts a normal task through the same routes the page uses, always in Co-pilot (ADR-144).
@@ -182,7 +188,11 @@ export function start(port = 0, deps: Deps = {}) {
       await ask('POST', `/api/tasks/${id}`, { title: `${r.name} (scheduled)`.slice(0, 200) })
       // The turn can run for a long time and wait for approvals; its end is not this routine's business.
       void ask('POST', `/api/tasks/${id}/messages`, { content: r.prompt }).then((sent) => {
-        if (!sent.ok) console.error(`scheduled routine ${r.id}: its task did not run: ${sent.body.error ?? 'failed'}`)
+        if (!sent.ok) {
+          const m = `scheduled routine ${r.id}: its task did not run: ${sent.body.error ?? 'failed'}`
+          console.error(m)
+          filelog.write(m)
+        }
       })
       return { task: id }
     },

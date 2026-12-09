@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { addFiles, withFiles, MESSAGE_LIMIT } from './attach'
 import { LOGOS } from './logos'
 import { dequeue, drain, enqueue, hold, isWaiting, putBack, release, takeNow, wouldQueue, type Queues } from './queue'
-import { buildRows, companyOf, modelCommand, providerFor, searchRows, FREE, KEYED, LOCAL } from './models'
+import { buildRows, companyOf, liveMessage, modelCommand, providerFor, searchRows, FREE, KEYED, LOCAL } from './models'
 
 const providers = [
   { id: 'flisk', label: 'Flisk inference' },
