@@ -17,8 +17,8 @@ import { TextArea } from '@astryxdesign/core/TextArea'
 import { TextInput } from '@astryxdesign/core/TextInput'
 import { useToast } from '@astryxdesign/core/Toast'
 import { CalendarIcon } from '@heroicons/react/24/outline'
-import { createRoutine, deleteRoutine, dismissRepeat, listRoutines, runRoutine, updateRoutine } from '../web/api.js'
-import { buildSchedule, describeSchedule, findRepeat, lastRunLabel, nextRunLabel, scheduleFields, WEEKDAYS } from '../web/routines.js'
+import { createRoutine, deleteRoutine, dismissRepeat, listMessages, listRoutines, runRoutine, updateRoutine } from '../web/api.js'
+import { buildSchedule, describeSchedule, draftOf, findRepeat, stripAttachments, lastRunLabel, nextRunLabel, scheduleFields, WEEKDAYS } from '../web/routines.js'
 import { describeError } from '../web/dom.js'
 import { DEMO } from './agent'
 
@@ -63,10 +63,13 @@ export function useRoutines() {
   }
 }
 
+// The dialog's start for a task: its first real message, read from the transcript, with attachments cut off.
+export const draftFor = async (task) => draftOf(task, await listMessages(fetchImpl, String(task.id)).catch(() => []))
+
 // The prompt the person keeps sending, from the first message of each task. Tasks a routine made do not count.
 export function useRepeat(rawTasks, routines, dismissed) {
   return useMemo(
-    () => findRepeat(rawTasks.filter((t) => !String(t.title).endsWith('(scheduled)')).map((t) => t.goal?.text ?? ''), { dismissed, routines }),
+    () => findRepeat(rawTasks.filter((t) => !String(t.title).endsWith('(scheduled)')).map((t) => stripAttachments(t.goal?.text)), { dismissed, routines }),
     [rawTasks, routines, dismissed],
   )
 }
