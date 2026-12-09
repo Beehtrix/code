@@ -118,7 +118,7 @@ test('12. no credentials: GET / is 403; the launch token is exchanged once for a
 })
 
 test('13. a forged session cookie is 403 on API routes, and the launch token is never accepted in a query string', async () => {
-  expect((await rawFull({ path: '/api/status', headers: { ...hostOnly, cookie: `fc_session=${'a'.repeat(64)}` } })).status).toBe(403)
+  expect((await rawFull({ path: '/api/status', headers: { ...hostOnly, cookie: `fc_session_${s.server.port}=${'a'.repeat(64)}` } })).status).toBe(403)
   expect((await rawFull({ path: `/?token=${s.session.launchToken}`, headers: hostOnly })).status).toBe(403)
 })
 

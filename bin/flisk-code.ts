@@ -71,7 +71,10 @@ function launch(argv: string[]): void {
   if (opts.open) openBrowser(link)
   else console.log('open the launch link above in your browser to continue')
   // A claude process runs in its own process group, so it must be stopped here: no signal reaches it on its own.
+  let stopping = false
   const stop = () => {
+    if (stopping) return
+    stopping = true
     s.server.stop(true)
     void s.shutdown().finally(() => process.exit(0))
   }

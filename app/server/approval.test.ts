@@ -276,7 +276,7 @@ describe('cookie exchange (ADR-121 D3)', () => {
     }))
     const value = (res.headers.get('set-cookie') ?? '').split(';')[0]
     expect(ex.verify(new Request(origin, { headers: { cookie: value } }))).toBe(true)
-    expect(ex.verify(new Request(origin, { headers: { cookie: 'fc_session=' + '0'.repeat(64) } }))).toBe(false)
+    expect(ex.verify(new Request(origin, { headers: { cookie: `fc_session_${port}=` + '0'.repeat(64) } }))).toBe(false)
     expect(ex.verify(new Request(origin))).toBe(false)
   })
 
