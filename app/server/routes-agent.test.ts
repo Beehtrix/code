@@ -122,6 +122,18 @@ describe('/api/tasks', () => {
     expect(body.tasks[0].messages).toBe(0)
   })
 
+  test('GET ?q= lists the ids of tasks whose name, goal or messages hold the words', async () => {
+    const { call } = setup()
+    await call('/api/tasks', 'POST', { goal: goalBody })
+    await call('/api/tasks', 'POST', { goal: { ...goalBody, text: 'Second' } })
+    await call('/api/tasks/task-2/messages', 'POST', { content: 'Needle in a haystack' }).catch(() => null)
+    const ids = async (q: string) => ((await (await call(`/api/tasks?q=${encodeURIComponent(q)}`)).json()) as { matches: string[] }).matches
+    expect(await ids('PARSER')).toEqual(['task-1'])
+    expect(await ids('second')).toEqual(['task-2'])
+    expect(await ids('needle')).toEqual(['task-2'])
+    expect(await ids('nothing like it')).toEqual([])
+  })
+
   test('a session that fails to open returns a generic 500, not the internal message', async () => {
     const { call } = setup({
       openSession: () => { throw new Error('secret path /home/user/.ssh') },

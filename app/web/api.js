@@ -87,6 +87,11 @@ export function listTasks(fetchImpl) {
   return call(fetchImpl, '/api/tasks').then((r) => (must(r).tasks ?? []).map(toTask))
 }
 
+// The ids of the tasks whose name, goal or messages hold `q`.
+export function searchTasks(fetchImpl, q) {
+  return call(fetchImpl, `/api/tasks?q=${encodeURIComponent(q)}`).then((r) => must(r).matches ?? [])
+}
+
 export function createTask(fetchImpl, { text, mode, effort }) {
   const body = { goal: { text, budget: GOAL_BUDGET }, mode, ...(effort === undefined ? {} : { effort }) }
   return call(fetchImpl, '/api/tasks', { method: 'POST', body: JSON.stringify(body) }).then(must)
