@@ -62,8 +62,8 @@ function Limit({ name, w }) {
   const pct = Math.round(w.utilization * 100)
   const bar = Math.min(pct, 100)
   return (
-    <VStack gap={1}>
-      <HStack hAlign="space-between"><Text>{name}</Text><Text color="secondary">{pct}% used, resets {new Date(w.resetsAt * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</Text></HStack>
+    <VStack gap={1} hAlign="stretch">
+      <HStack hAlign="between"><Text>{name}</Text><Text color="secondary">{pct}% used, resets {new Date(w.resetsAt * 1000).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</Text></HStack>
       <ProgressBar label={name} isLabelHidden value={bar} max={100} />
     </VStack>
   )
@@ -71,16 +71,18 @@ function Limit({ name, w }) {
 
 function Account({ acct, limit, onRemoved }) {
   const sum = acct.rows.reduce((s, r) => ({ ...s, input: s.input + r.input, output: s.output + r.output }), { input: 0, output: 0 })
+  // An account whose every call reported nothing shows that, not a misleading "0 in / 0 out".
+  const none = acct.rows.every((r) => r.turns > 0 && r.unreported === r.turns)
   return (
     <Card padding={4}>
-      <VStack gap={3}>
-        <HStack hAlign="space-between" vAlign="center">
+      <VStack gap={3} hAlign="stretch">
+        <HStack hAlign="between" vAlign="center">
           <VStack gap={0.5}>
             <Text weight="semibold">{acct.label}{acct.plan ? ` (${acct.plan})` : ''}</Text>
             <Text type="supporting" color="secondary">{PROVIDERS[acct.provider] ?? acct.provider}</Text>
           </VStack>
           <HStack gap={2} vAlign="center">
-            <Text color="secondary">{fmtTokens(sum.input)} in / {fmtTokens(sum.output)} out</Text>
+            <Text color="secondary">{none ? 'not reported' : `${fmtTokens(sum.input)} in / ${fmtTokens(sum.output)} out`}</Text>
             {acct.id.startsWith('key-') && !DEMO && <Button label="Remove" variant="ghost" onClick={async () => {
               if (!window.confirm(`Remove ${acct.label} and its usage history? This cannot be undone.`)) return
               const r = await fetchImpl(`/api/usage/account?id=${encodeURIComponent(acct.id)}`, { method: 'DELETE' }).catch(() => null)
@@ -102,7 +104,7 @@ function Account({ acct, limit, onRemoved }) {
           </tbody>
         </table>
         {limit && (
-          <VStack gap={2}>
+          <VStack gap={2} hAlign="stretch">
             {limit.fiveHour && <Limit name="5-hour limit" w={limit.fiveHour} />}
             {limit.sevenDay && <Limit name="Weekly limit" w={limit.sevenDay} />}
             <Text type="supporting" color="secondary">As reported by Claude Code at {when(limit.seenAt)}.</Text>
@@ -128,8 +130,8 @@ export function UsagePage() {
   accounts.sort((x, y) => x.provider.localeCompare(y.provider) || x.label.localeCompare(y.label))
   const t = report?.totals
   return (
-    <VStack gap={4} className="fl-usage" style={{ height: '100%', overflow: 'auto', padding: 24 }}>
-      <HStack gap={3} vAlign="center" hAlign="space-between">
+    <VStack gap={4} hAlign="stretch" className="fl-usage" style={{ height: '100%', overflow: 'auto', padding: 24 }}>
+      <HStack gap={3} vAlign="center" hAlign="between">
         <VStack gap={1}>
           <Heading level={1} type="display-2">Usage</Heading>
           <Text color="secondary">Tokens as each provider reported them, per account and model. Nothing here is estimated.</Text>
@@ -137,7 +139,7 @@ export function UsagePage() {
         <Selector label="Period" value={range} onChange={setRange} options={RANGES} width={160} />
       </HStack>
       {error && <Banner status="error" title="Could not load usage" description={error} />}
-      {t && accounts.length > 0 && <Text>{fmtTokens(t.input)} in / {fmtTokens(t.output)} out across {t.turns} call(s)</Text>}
+      {t && accounts.length > 0 && <Text>{t.turns > 0 && t.unreported === t.turns ? 'Tokens not reported' : `${fmtTokens(t.input)} in / ${fmtTokens(t.output)} out`} across {t.turns} call(s)</Text>}
       {!report && !error && <Text color="secondary">Loading usage...</Text>}
       {report && accounts.length === 0 && !error && <EmptyState icon={<Icon icon={ChartBarIcon} size="md" />} title="No usage in this period" description="Tokens are counted as tasks run." />}
       {accounts.map((a) => <Account key={a.key} acct={a} limit={report.limits?.[a.id]} onRemoved={reload} />)}
