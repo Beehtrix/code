@@ -13,7 +13,7 @@ import { createAgentRuntime } from './agent-runtime'
 import { AgentError, createClaudeAgent } from './claude-agent'
 import claudeLocal from '../connectors/claude-local.json'
 import { createAgentRoutes } from './routes-agent'
-import { listSkills, loadRemote, REMOTE_SOURCE, wantsRemote } from './skills'
+import { HIDDEN_REMOTE, listSkills, loadRemote, REMOTE_SOURCE, wantsRemote } from './skills'
 import { startTerminal } from './terminal'
 import { serveFile, staticFor } from './static'
 import { handleChanges, handleGit } from './routes-git'
@@ -184,7 +184,7 @@ export function start(port = 0, deps: Deps = {}) {
         if (pathname === '/api/skills' && req.method === 'GET') {
           const own = listSkills(skillsDir).map((s) => ({ ...s, source: 'local' }))
           const names = new Set(own.map((s) => s.name))
-          const far = (await loadRemote(deps.fetch)).filter((s) => !names.has(s.name))
+          const far = (await loadRemote(deps.fetch)).filter((s) => !names.has(s.name) && !HIDDEN_REMOTE.has(s.name))
           return json({ skills: [...own, ...far.map((s) => ({ name: s.name, description: s.description, source: REMOTE_SOURCE }))] })
         }
         if (pathname === '/api/status' && req.method === 'GET') {
