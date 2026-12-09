@@ -1,6 +1,6 @@
 // @ts-nocheck
 // The task header keeps its title wide enough to read. When the chat column is too narrow for every control,
-// the least needed ones move into the ... menu, in this order: Share, Report a bug, Open in, branch, folder.
+// the least needed ones move into the ... menu, in this order: Share, Report a bug, Open in, folder, branch (the branch is the last to go).
 import { useEffect, useState } from 'react'
 
 const STEPS = [1000, 920, 840, 760, 680]
@@ -24,7 +24,7 @@ export function useTopbarFit(page) {
 export function topbarItems(hidden, { share, report, folder, branch }) {
   const rows = [
     ['Share', share], ['Report a bug', report], ['Open in Finder / Terminal', null],
-    branch && [`Branch: ${branch}`, null], folder && [`Folder: ${folder}`, null],
+    folder && [`Folder: ${folder}`, null], branch && [`Branch: ${branch}`, null],
   ].filter(Boolean).slice(0, hidden)
   return rows.map(([label, onClick]) => ({ label, onClick, isDisabled: !onClick }))
 }

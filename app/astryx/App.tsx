@@ -127,6 +127,7 @@ import { Collapsible } from '@astryxdesign/core/Collapsible'
 import { agentCalls, Agents, Calls, Checklist, Mark, reveal, Steps, Terminal, Took, usePlanLinks } from './Steps'
 import { useOfferParallel, Working } from './Live'
 import { topbarItems, useTopbarFit } from './TopbarFit'
+import { BranchChip, FolderChip, WorkIn } from './WorkIn'
 import { Actions, BranchGlyph, Pinned, PrGlyph, s20MessageNote, useReadAloud } from './Actions'
 import { pullRequestLinks } from '../web/tasks-list.js'
 import { ChangesView, DiffView } from './Changes'
@@ -809,6 +810,7 @@ function Composer({ agent, value, setValue, onOpenSettings, skillsOpen, setSkill
           <PlusMenu onAttach={() => picker.current.click()} />
           <Button label="Skills" variant="ghost" size="sm" isIconOnly className="fl-plus-btn" icon={<Icon icon={BoltIcon} size="sm" />} onClick={() => setSkillsOpen(!skillsOpen)} />
           <ModePicker value={agent.mode} onChange={agent.setMode} />
+          <WorkIn agent={agent} />
           <Tooltip content="Prettify prompt"><Button label="Prettify prompt" variant="ghost" size="sm" isIconOnly className="fl-plus-btn" aria-keyshortcuts="Control+P" aria-busy={prettify.busy} isDisabled={prettify.busy || agent.demo || agent.lost} icon={prettify.busy ? <Spinner size="sm" label="Improving" isLabelHidden /> : <Icon icon={SparklesIcon} size="sm" />} onClick={prettify.run} /></Tooltip>
           {prettify.canUndo && <Button label="Undo prettify" variant="ghost" size="sm" onClick={prettify.undo} />}
           {agent.confirming && openApprovals && <Button label="Open approvals" variant="ghost" size="sm" onClick={openApprovals} />}
@@ -991,7 +993,8 @@ function EnvironmentPopover({ agent }) {
   const rows = [
     { icon: ComputerDesktopIcon, label: 'This computer', end: <Badge label="Local" /> },
     { icon: FolderIcon, label: project || 'No project' },
-    { icon: BranchGlyph, label: agent.branch ? `checkout: ${agent.branch}` : 'No branch' },
+    ...(agent.active?.worktree ? [{ icon: FolderIcon, label: `Worktree: ${agent.active.worktree.name}` }] : []),
+    { icon: BranchGlyph, label: agent.active?.worktree ? agent.active.worktree.branch : agent.branch ? `checkout: ${agent.branch}` : 'No branch' },
     { icon: CpuChipIcon, label: agent.modelLabel || 'Model set by the launcher' },
     { icon: HandRaisedIcon, label: `Mode: ${agent.mode === 'autopilot' ? 'Autopilot' : 'Co-pilot'}` },
   ]
@@ -1077,9 +1080,9 @@ function Details({ agent, onOpen }) {
       <VStack gap={1} className="fl-card">
         <Text as="h2" type="supporting" color="secondary" className="fl-h">Git tools</Text>
         <Item density="compact" startContent={<Icon icon={DocumentTextIcon} size="sm" />} label="Changes" onClick={() => flip('')} endContent={loose.length ? <Text type="supporting" color="secondary">{plural(loose.length, 'file')}</Text> : undefined} />
-        <Item density="compact" startContent={<Icon icon={BranchGlyph} size="sm" />} label={git?.error ? git.error : git?.branchLabel ? `checkout: ${git.branchLabel}` : 'no branch'} onClick={() => onOpen('changes')} />
+        <Item density="compact" startContent={<Icon icon={BranchGlyph} size="sm" />} label={git?.error ? git.error : git?.branchLabel ? `${agent.active?.worktree ? '' : 'checkout: '}${git.branchLabel}` : 'no branch'} onClick={() => onOpen('changes')} />
         {prs.map((pr) => (
-          <Item key={pr.url} density="compact" startContent={<span className={`fl-pr is-${prState(pr.url) ?? 'linked'}`}><PrGlyph width={16} height={16} /></span>} label={`${pr.label}${prState(pr.url) ? ` · ${prState(pr.url)}` : ''}`} description={pr.branch ? `Found by the checkout's branch ${pr.branch}, not necessarily this task's. ${pr.title}` : pr.title} onClick={() => window.open(pr.url, '_blank', 'noopener,noreferrer')} />
+          <Item key={pr.url} density="compact" startContent={<span className={`fl-pr is-${prState(pr.url) ?? 'linked'}`}><PrGlyph width={16} height={16} /></span>} label={`${pr.label}${prState(pr.url) ? ` · ${prState(pr.url)}` : ''}`} description={pr.branch ? (pr.own ? `Found by this task's own branch ${pr.branch}. ${pr.title}` : `Found by the checkout's branch ${pr.branch}, not necessarily this task's. ${pr.title}`) : pr.title} onClick={() => window.open(pr.url, '_blank', 'noopener,noreferrer')} />
         ))}
         {open && <Text type="supporting" color="secondary">{loose.length ? 'Not committed yet' : 'Nothing uncommitted'}</Text>}
         {open && loose.some((r) => r.conflicted) && <Text type="supporting" color="secondary">Conflicted</Text>}
@@ -1424,11 +1427,13 @@ export function App() {
   const deleteTasks = (list) =>
     confirm.show({
       title: list.length > 1 ? `Delete ${list.length} tasks?` : `Delete "${list[0].title}"?`,
-      description: `${list.length > 1 ? `${list.map((t) => t.title).join(', ')}. ` : ''}The conversation is removed for good and its changes can no longer be undone here. Your files stay as they are.`,
+      description: `${list.length > 1 ? `${list.map((t) => t.title).join(', ')}. ` : ''}The conversation is removed for good and its changes can no longer be undone here. ${list.some((t) => { const w = agent.tasks.find((x) => String(x.id) === t.id)?.worktree; return w && !w.shared }) ? 'A task\'s own worktree folder is removed with it; its branch stays in the repository. ' : ''}Your other files stay as they are.`,
       actionLabel: 'Delete',
-      onAction: () => {
+      onAction: async () => {
         confirm.hide()
-        agent.remove(list.map((t) => t.id))
+        // A worktree with uncommitted files is kept until the person says to remove it anyway.
+        const held = await agent.remove(list.map((t) => t.id))
+        if (held?.length) confirm.show({ title: 'Uncommitted changes in a worktree', description: held.map((h) => h.message).join(' '), actionLabel: 'Delete anyway', onAction: () => { confirm.hide(); agent.remove(held.map((h) => h.id), true) } })
       },
     })
   const deleteRoutine = (r) =>
@@ -1489,11 +1494,11 @@ export function App() {
                   { label: agent.active?.archived ? 'Unarchive' : 'Archive', isDisabled: !agent.active || agent.demo, onClick: () => agent.update(agent.activeId, { archived: !agent.active.archived }) },
                 ]}
               />
-              {fit < 5 && (agent.demo ? 'gomoku-ai' : agent.status.project) && <Badge label={agent.demo ? 'gomoku-ai' : agent.status.project} icon={<Icon icon={FolderIcon} size="sm" />} />}
+              {fit < 4 && <FolderChip agent={agent} project={agent.demo ? 'gomoku-ai' : agent.status.project} />}
               {!agent.lost && agent.active?.canStop && <Tooltip content="Stop this task (Esc)"><Button label="Stop" variant="ghost" size="sm" isIconOnly className="s20-topbar-stop" icon={<Icon icon={StopCircleIcon} size="sm" />} onClick={agent.stop} /></Tooltip>}
               {!agent.lost && !agent.active?.canStop && agent.active?.cancelled && <Badge label="Cancelled" />}
-              {fit < 4 && agent.branch && <span className="s20-branch-chip" title="The branch currently checked out in this project's folder. Tasks share this checkout, so it is not necessarily this task's branch."><Badge label={`checkout: ${agent.branch}`} icon={<Icon icon={BranchGlyph} size="sm" />} /></span>}
-              <MoreMenu size="sm" label="More" items={[...topbarItems(fit, { share: shareTask, report: reportBug, folder: agent.demo ? 'gomoku-ai' : agent.status.project, branch: agent.branch }), { label: previewOpen ? 'Hide panel' : 'Show panel', onClick: () => setPreviewOpen((v) => !v) }]} />
+              {fit < 5 && <BranchChip agent={agent} />}
+              <MoreMenu size="sm" label="More" items={[...topbarItems(fit, { share: shareTask, report: reportBug, folder: agent.active?.worktree?.name ?? (agent.demo ? 'gomoku-ai' : agent.status.project), branch: agent.active?.worktree?.branch ?? agent.branch }), { label: previewOpen ? 'Hide panel' : 'Show panel', onClick: () => setPreviewOpen((v) => !v) }]} />
             </HStack>
           }
           endContent={

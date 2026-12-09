@@ -1,5 +1,7 @@
 // Regression: a user message appended while a turn is still awaiting chat must survive into the next turn's context.
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, realpathSync, statSync, symlinkSync } from 'node:fs'
+import { createWorktree, removeWorktree, slug, trusted } from './worktrees'
 import { createAgentRuntime } from './agent-runtime'
 import { listSkills, loadSkills } from './skills'
 import { afterAll, describe, expect, test } from 'bun:test'
@@ -720,5 +722,116 @@ describe('pasted images (ADR-141)', () => {
     expect(row).not.toHaveProperty('images')
     rmSync(root, { recursive: true, force: true })
     rmSync(data, { recursive: true, force: true })
+  })
+})
+
+// A task's own git worktree and branch (ADR-146), on a scratch repository and data folder.
+describe('task worktrees', () => {
+  const sh = (cwd: string, ...a: string[]) => execFileSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } }).trim()
+  const scratch = () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'wt-repo-')))
+    const dataDir = realpathSync(mkdtempSync(join(tmpdir(), 'wt-data-')))
+    sh(repo, 'init', '-q', '-b', 'main')
+    writeFileSync(join(repo, 'a.txt'), 'main\n')
+    sh(repo, 'add', '.')
+    sh(repo, 'commit', '-qm', 'one')
+    return { repo, dataDir }
+  }
+  const goal = { text: 'fix it', checklist: [], verify: null, budget: { unit: 'steps' as const, budget: { ceiling: 1, used: 0 } }, state: 'running' as const, lastVerify: null }
+  const runtime = (repo: string, dataDir: string, turn?: (cwd: string | undefined) => void) =>
+    createAgentRuntime({ chat: async () => { throw new Error('no') }, root: repo, dataDir, keepThreads: true, approvals: { open: () => 'x', status: () => 'pending' }, external: () => async (t) => { turn?.(t.root); t.say({ role: 'assistant', content: 'ok' }); return 'ok' } })
+
+  test('names are sanitized: no leading dash, no refs, no dots', () => {
+    expect(slug('--Fix: the "bug" refs/heads/x ../../etc')).toBe('fix-the-bug-refs-heads-x-etc')
+    expect(slug('---')).toBe('task')
+    expect(slug('Ünï ✓')).toBe('n')
+  })
+
+  test('a new task gets its own folder and branch, and the main checkout is untouched', async () => {
+    const { repo, dataDir } = scratch()
+    const wt = await createWorktree(repo, dataDir, 'Add a --dangerous title')
+    expect(wt.branch).toMatch(/^claude\/add-a-dangerous-title-[0-9a-f]{6}$/)
+    expect(wt.base).toBe('main')
+    expect(wt.path.startsWith(join(dataDir, 'worktrees'))).toBe(true)
+    expect(sh(wt.path, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe(wt.branch)
+    expect(sh(repo, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('main')
+    expect(sh(repo, 'status', '--porcelain')).toBe('')
+    // The folder is the task's root: its tools can write inside it, and Claude is told to work there.
+    const roots: (string | undefined)[] = []
+    const rt = runtime(repo, dataDir, (r) => roots.push(r))
+    const agent = rt.openSession('t1', 'ask', goal, wt)
+    expect(rt.rootOf('t1')).toBe(wt.path)
+    expect(agent.messages[0]!.content).toContain(wt.branch)
+    agent.append({ role: 'user', content: 'go' })
+    await rt.runTurn('t1')
+    expect(roots).toEqual([wt.path])
+    expect(agent.meta().worktree).toMatchObject({ path: wt.path, branch: wt.branch, base: 'main' })
+    // After a restart it is still the task's folder.
+    const [back] = runtime(repo, dataDir).restore()
+    expect(back!.session.workRoot()).toBe(wt.path)
+  })
+
+  test('the file tools stay inside the worktree, links included', async () => {
+    const { repo, dataDir } = scratch()
+    const wt = await createWorktree(repo, dataDir, 'tools')
+    symlinkSync(repo, join(wt.path, 'out'))
+    const calls = [{ id: 'c1', name: 'write_file', args: { path: 'new.txt', content: 'hi' } }, { id: 'c2', name: 'write_file', args: { path: 'out/a.txt', content: 'x' } }, { id: 'c3', name: 'write_file', args: { path: '../../../../etc/x', content: 'x' } }]
+    const rt = createAgentRuntime({ chat: scripted([{ text: '', toolCalls: calls, model: 't' }, says('done')]), root: repo, dataDir, approvals: { open: () => 'x', status: () => 'approved' } })
+    const agent = rt.openSession('t1', 'autopilot', goal, wt)
+    agent.append({ role: 'user', content: 'go' })
+    await rt.runTurn('t1').catch(() => {})
+    expect(readFileSync(join(wt.path, 'new.txt'), 'utf8')).toBe('hi')
+    expect(readFileSync(join(repo, 'a.txt'), 'utf8')).toBe('main\n')
+    expect(statSync(join(repo, 'a.txt')).isFile()).toBe(true)
+    expect(() => statSync(join(repo, 'new.txt'))).toThrow()
+  })
+
+  test('a saved path outside the worktree folders is not used, and a folder that is gone says so', async () => {
+    const { repo, dataDir } = scratch()
+    expect(trusted(repo, dataDir, { path: repo, branch: 'main', base: 'main' })).toBeNull()
+    expect(trusted(repo, dataDir, { path: join(dataDir, 'worktrees'), branch: 'b', base: 'main' })).toBeNull()
+    expect(trusted(repo, dataDir, { path: join(dataDir, 'worktrees', '..', 'threads'), branch: 'b', base: 'main' })).toBeNull()
+    const wt = await createWorktree(repo, dataDir, 'gone')
+    const rt = runtime(repo, dataDir)
+    rt.openSession('t1', 'ask', goal, wt).append({ role: 'user', content: 'go' })
+    rmSync(wt.path, { recursive: true })
+    const [back] = runtime(repo, dataDir).restore()
+    expect(back!.session.meta().worktree).toMatchObject({ missing: true })
+    back!.session.append({ role: 'user', content: 'more' })
+    await expect(back!.session.run()).rejects.toThrow(/worktree folder of this task is gone/)
+  })
+
+  test('removing a worktree refuses uncommitted work unless forced, keeps the branch, and never removes the main checkout', async () => {
+    const { repo, dataDir } = scratch()
+    const wt = await createWorktree(repo, dataDir, 'clean up')
+    writeFileSync(join(wt.path, 'mine.txt'), 'x')
+    expect(await removeWorktree(repo, dataDir, wt, false)).toEqual({ dirty: 1 })
+    expect(await removeWorktree(repo, dataDir, { path: repo, branch: 'main', base: 'main' }, true)).toHaveProperty('error')
+    expect(await removeWorktree(repo, dataDir, wt, true)).toBeNull()
+    expect(() => statSync(wt.path)).toThrow()
+    expect(sh(repo, 'branch', '--list', wt.branch)).toContain(wt.branch)
+    expect(sh(repo, 'worktree', 'list')).not.toContain(wt.path)
+    // A folder that was deleted by hand is only pruned.
+    const lost = await createWorktree(repo, dataDir, 'lost')
+    rmSync(lost.path, { recursive: true })
+    expect(await removeWorktree(repo, dataDir, lost, false)).toBeNull()
+    expect(sh(repo, 'worktree', 'list')).not.toContain(lost.path)
+  })
+
+  test('a repository that already keeps worktrees in .claude/worktrees gets the new one there', async () => {
+    const { repo, dataDir } = scratch()
+    mkdirSync(join(repo, '.claude', 'worktrees'), { recursive: true })
+    const wt = await createWorktree(repo, dataDir, 'inside')
+    expect(wt.path.startsWith(join(repo, '.claude', 'worktrees'))).toBe(true)
+    expect(trusted(repo, dataDir, wt)).toEqual(wt)
+  })
+
+  test('without a default branch it says it cut from HEAD', async () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), 'wt-repo-')))
+    sh(repo, 'init', '-q', '-b', 'trunk')
+    writeFileSync(join(repo, 'a.txt'), 'x')
+    sh(repo, 'add', '.')
+    sh(repo, 'commit', '-qm', 'one')
+    expect((await createWorktree(repo, mkdtempSync(join(tmpdir(), 'wt-data-')), 'x')).base).toBe('HEAD')
   })
 })

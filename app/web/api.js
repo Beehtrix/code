@@ -45,6 +45,8 @@ export function toTask(summary) {
     ...(summary?.ended ? { ended: String(summary.ended) } : {}),
     ...(Array.isArray(summary?.pullRequests) && summary.pullRequests.length ? { pullRequests: summary.pullRequests } : {}),
     ...(summary?.cancelled === true ? { cancelled: true } : {}),
+    // The task's own git worktree: { path, name, branch, base, detached?, missing?, shared? }.
+    ...(summary?.worktree && typeof summary.worktree === 'object' ? { worktree: summary.worktree } : {}),
   }
 }
 
@@ -93,8 +95,8 @@ export function searchTasks(fetchImpl, q) {
   return call(fetchImpl, `/api/tasks?q=${encodeURIComponent(q)}`).then((r) => must(r).matches ?? [])
 }
 
-export function createTask(fetchImpl, { text, mode, effort }) {
-  const body = { goal: { text, budget: GOAL_BUDGET }, mode, ...(effort === undefined ? {} : { effort }) }
+export function createTask(fetchImpl, { text, mode, effort, workIn }) {
+  const body = { goal: { text, budget: GOAL_BUDGET }, mode, ...(effort === undefined ? {} : { effort }), ...(workIn ? { workIn } : {}) }
   return call(fetchImpl, '/api/tasks', { method: 'POST', body: JSON.stringify(body) }).then(must)
 }
 
@@ -129,8 +131,9 @@ export function updateTask(fetchImpl, taskId, patch) {
 }
 
 // Deletes a task and its saved thread. Files the task changed stay as they are.
-export function deleteTask(fetchImpl, taskId) {
-  return call(fetchImpl, `/api/tasks/${encodeURIComponent(taskId)}`, { method: 'DELETE' }).then(must)
+// `force` also removes the task's worktree when it holds uncommitted files (the server answers 409 worktree-dirty first).
+export function deleteTask(fetchImpl, taskId, force = false) {
+  return call(fetchImpl, `/api/tasks/${encodeURIComponent(taskId)}${force ? '?force=1' : ''}`, { method: 'DELETE' }).then(must)
 }
 
 // Unified diff of one file the task changed: before the task, against now.
@@ -143,17 +146,20 @@ export function getDiff(fetchImpl, taskId, path) {
 const RESTART_FOR_CHANGES = 'Restart Flisk Code to see changes'
 const outdated = (r) => r.status === 404 && r.body?.error === 'not found'
 
-export function getBranchChanges(fetchImpl) {
-  return call(fetchImpl, '/api/changes').then((r) => (outdated(r) ? { ok: false, reason: RESTART_FOR_CHANGES } : must(r)))
+// The git routes read the task's own worktree when `task` has one, else the project.
+const forTask = (url, task) => (task ? `${url}${url.includes('?') ? '&' : '?'}task=${encodeURIComponent(task)}` : url)
+
+export function getBranchChanges(fetchImpl, task) {
+  return call(fetchImpl, forTask('/api/changes', task)).then((r) => (outdated(r) ? { ok: false, reason: RESTART_FOR_CHANGES } : must(r)))
 }
 
-export function getBranchDiff(fetchImpl, path) {
-  return call(fetchImpl, `/api/changes?path=${encodeURIComponent(path)}`).then((r) => (outdated(r) ? { path, note: RESTART_FOR_CHANGES } : must(r)))
+export function getBranchDiff(fetchImpl, path, task) {
+  return call(fetchImpl, forTask(`/api/changes?path=${encodeURIComponent(path)}`, task)).then((r) => (outdated(r) ? { path, note: RESTART_FOR_CHANGES } : must(r)))
 }
 
 // The file as it is now. A server from before this answers with the diff, so say what to do.
-export function getFileText(fetchImpl, path) {
-  return call(fetchImpl, `/api/changes?path=${encodeURIComponent(path)}&view=text`).then((r) => {
+export function getFileText(fetchImpl, path, task) {
+  return call(fetchImpl, forTask(`/api/changes?path=${encodeURIComponent(path)}&view=text`, task)).then((r) => {
     if (outdated(r)) return { path, note: RESTART_FOR_CHANGES }
     const got = must(r)
     return got.diff === undefined ? got : { path, note: RESTART_FOR_CHANGES }
@@ -167,6 +173,12 @@ const post = (fetchImpl, url, body) => call(fetchImpl, url, { method: 'POST', bo
 })
 
 // A new task holding the transcript up to and including message `upTo`.
+export const gitUrl = (task) => forTask('/api/git', task)
+
+export function openTaskFolder(fetchImpl, taskId) {
+  return post(fetchImpl, `/api/tasks/${encodeURIComponent(taskId)}/open-folder`, {})
+}
+
 export function forkTask(fetchImpl, taskId, upTo) {
   return post(fetchImpl, `/api/tasks/${encodeURIComponent(taskId)}/fork`, { upTo })
 }
