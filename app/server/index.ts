@@ -122,6 +122,7 @@ export function start(port = 0, deps: Deps = {}) {
   const chatFn = chatFor()
   // Claude (this computer) is not a chat backend: the person's own claude runs the whole turn (ADR-125).
   let started: ReturnType<typeof createClaudeAgent> | undefined
+  let lastRefresh = 0
   const claude = () => (started ??= createClaudeAgent({
     definition: claudeLocal,
     mcp: deps.mcp,
@@ -237,6 +238,11 @@ export function start(port = 0, deps: Deps = {}) {
       if (routed) return routed
       const scheduled = await routines.handle(req)
       if (scheduled) return scheduled
+      if (pathname === '/api/usage/refresh' && req.method === 'POST') {
+        // At most one run at a time and one a minute: each starts claude three times, none of them a turn.
+        if (Date.now() - lastRefresh > 60_000) { lastRefresh = Date.now(); await claude().refreshLimits().catch(() => false) }
+        return json(usage.report('today'))
+      }
       const used = await usage.handle(req, () => PRESETS.filter((x) => !x.agent).flatMap((x) => { try { const k = loadKey(keyPathFor(x.keyFile)); return k ? [keyAccount(k, x.label).id] : [] } catch { return [] } }))
       if (used) return used
       try {
