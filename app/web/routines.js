@@ -17,6 +17,16 @@ export function normalizePrompt(text) {
 
 const words = (norm) => (norm === '' ? [] : norm.split(' '))
 
+// The words the person typed: attachment markers ("Attached image: Screenshot ..."), attached file blocks and
+// pasted fenced blocks are dropped, so two tasks that only share a screenshot name never look alike.
+export function typedText(text) {
+  return String(text ?? '')
+    .replace(/^Attached file: .*\n(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\1[ \t]*$/gm, '')
+    .replace(/(`{3,}|~{3,})[^\n]*\n[\s\S]*?(\n\1[ \t]*|$)/g, '')
+    .replace(/^Attached (image|file): .*$/gm, '')
+    .trim()
+}
+
 // Same normalized text, or at least 80% of the words in common (words shared / words in either).
 export function similar(a, b) {
   if (a === b) return true
@@ -33,7 +43,8 @@ export function similar(a, b) {
 // Returns { prompt: the latest wording, key: what to remember when dismissed, count }.
 export function findRepeat(prompts, { dismissed = [], routines = [], min = MIN_REPEATS } = {}) {
   const groups = []
-  prompts.forEach((text, index) => {
+  prompts.forEach((raw, index) => {
+    const text = typedText(raw)
     const norm = normalizePrompt(text)
     if (words(norm).length < MIN_WORDS) return
     const group = groups.find((g) => similar(g.key, norm))

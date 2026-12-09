@@ -4,7 +4,7 @@ import { isoOrEmpty, renderTasks } from './panels.js'
 import { ageLabel, buildTaskList, pullRequestLinks } from './tasks-list.js'
 
 import { ageLabel, buildTaskList } from './tasks-list.js'
-import { buildSchedule, describeSchedule, findRepeat, lastRunLabel, nextRunLabel, normalizePrompt, scheduleFields, similar } from './routines.js'
+import { buildSchedule, describeSchedule, findRepeat, lastRunLabel, nextRunLabel, normalizePrompt, scheduleFields, similar, typedText } from './routines.js'
 import { createRoutine, dismissRepeat, listRoutines, runRoutine } from './api.js'
 
 // Fake DOM for renderTasks: panels.js reads the global document through dom.js and builds nodes with instanceof Node.
@@ -245,6 +245,13 @@ describe('repeat detection', () => {
   test('very different prompts are not grouped, and short replies never count', () => {
     expect(findRepeat(['Fix the login bug in auth', 'Fix the logout bug in auth page', 'Write tests for the parser module'])).toBeNull()
     expect(findRepeat(['continue', 'continue', 'continue', 'ok thanks', 'ok thanks', 'ok thanks'])).toBeNull()
+  })
+  test('attachment lines and pasted blocks are ignored, so a shared screenshot name is not a repeat', () => {
+    const shot = (t: string) => `${t}\nAttached image: Screenshot 2026-12-09 at 10.00.00.png`
+    expect(findRepeat([shot('fix the header spacing'), shot('add a dark mode toggle'), shot('rename the export button')])).toBeNull()
+    expect(findRepeat(['Attached image: Screenshot 2026-12-09 at 10.00.00.png', 'Attached image: Screenshot 2026-12-09 at 10.00.01.png', 'Attached image: Screenshot 2026-12-09 at 10.00.02.png'])).toBeNull()
+    expect(typedText('look at this\n```\nlong pasted log line\n```\nAttached file: a.txt\n```\nbody\n```')).toBe('look at this')
+    expect(findRepeat([shot(ask), ask, shot(ask)])?.count).toBe(3)
   })
   test('the biggest group wins', () => {
     const other = 'Check the weather report for Ljubljana'
