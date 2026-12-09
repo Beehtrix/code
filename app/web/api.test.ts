@@ -71,6 +71,16 @@ describe('requests', () => {
     expect(seen[1].url).toBe('/api/approvals?task=a%2Fb%20c')
   })
 
+  test('listMessages asks only for what came after and merges it onto the held transcript', async () => {
+    const held = [{ content: 'a' }, { content: 'b' }, { content: 'c' }]
+    const { impl, seen } = fakeFetch(() => ({ body: { messages: [{ content: 'c' }, { content: 'd' }], from: 2, total: 4 } }))
+    const merged = await listMessages(impl, 't', held)
+    expect(seen[0].url).toBe('/api/tasks/t/messages?since=2')
+    expect(merged.map((m: { content: string }) => m.content)).toEqual(['a', 'b', 'c', 'd'])
+    const whole = fakeFetch(() => ({ body: { messages: [{ content: 'x' }], from: 0, total: 1 } }))
+    expect(await listMessages(whole.impl, 't', held)).toEqual([{ content: 'x' }])
+  })
+
   test('keeps only pending approvals', async () => {
     const { impl } = fakeFetch(() => ({
       body: {

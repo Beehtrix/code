@@ -96,6 +96,9 @@ export function useAgent() {
   const [effort, setEffort] = useState(DEMO ? DEMO_COMPOSER.effortValue : 'medium')
   const activeRef = useRef(activeId)
   activeRef.current = activeId
+  // What the transcript holds and which task it belongs to, so a poll asks only for what came after.
+  const heldRef = useRef({ id: null, messages: [] })
+  heldRef.current = { id: shown, messages }
   const lostRef = useRef(false)
   lostRef.current = lost !== ''
   const setNotice = useCallback((text, task = activeRef.current) => setNotices((n) => ({ ...n, [task ?? '']: text })), [])
@@ -166,7 +169,7 @@ export function useAgent() {
         commit('shown', null, setShown)
         return
       }
-      const [m, p, c] = await Promise.all([listMessages(fetchImpl, id), listApprovals(fetchImpl, id), getChanges(fetchImpl, id)])
+      const [m, p, c] = await Promise.all([listMessages(fetchImpl, id, heldRef.current.id === id ? heldRef.current.messages : []), listApprovals(fetchImpl, id), getChanges(fetchImpl, id)])
       if (id !== activeRef.current) return
       // All in one render. A task that stops "working" before its reply is drawn shrinks the transcript and grows it
       // again before the scroll event arrives, which ChatLayout takes for the reader scrolling up.

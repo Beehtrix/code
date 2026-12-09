@@ -968,12 +968,16 @@ function Details({ agent, onOpen }) {
           <Item key={pr.url} density="compact" startContent={<span className={`fl-pr is-${prState(pr.url) ?? 'linked'}`}><PrGlyph width={16} height={16} /></span>} label={`${pr.label}${prState(pr.url) ? ` · ${prState(pr.url)}` : ''}`} description={pr.title} onClick={() => window.open(pr.url, '_blank', 'noopener,noreferrer')} />
         ))}
         {open && <Text type="supporting" color="secondary">{loose.length ? 'Not committed yet' : 'Nothing uncommitted'}</Text>}
-        {open && loose.map((r) => (
-          <Collapsible key={r.key} className="fl-step" isOpen={opened[r.path] === true} onOpenChange={() => flip(r.path)} trigger={
+        {open && loose.some((r) => r.conflicted) && <Text type="supporting" color="secondary">Conflicted</Text>}
+        {open && loose.map((r, i) => (
+          <Fragment key={r.key}>
+            {i > 0 && loose[i - 1].conflicted && !r.conflicted && <Text type="supporting" color="secondary">Other changes</Text>}
+          <Collapsible className="fl-step" isOpen={opened[r.path] === true} onOpenChange={() => flip(r.path)} trigger={
             <span className="fl-line" title={r.path}><FileMark path={r.path} /><span className="fl-line-text">{r.path}</span><span className="fl-took">{r.statusLabel}</span></span>
           }>
             {opened[r.path] === true && <VStack gap={1} hAlign="stretch">{diffsOf(agent)(r.path)}<HStack><Button label="Open in Changes" variant="ghost" size="sm" onClick={() => onOpen('changes', r.path)} /></HStack></VStack>}
           </Collapsible>
+          </Fragment>
         ))}
         {approvals.map((a) => (
           <Item key={a.id} density="compact" label={a.title} description={`${a.summary} ${a.expired ? 'Expired' : `Expires in ${Math.ceil(a.remainingMs / 1000)}s`}. Decide on the approvals page ${openApprovals ? '(⇧⌘A)' : '(link in your terminal)'}.`} endContent={openApprovals ? <Button label="Open approvals" variant="ghost" size="sm" onClick={openApprovals} /> : undefined} />
