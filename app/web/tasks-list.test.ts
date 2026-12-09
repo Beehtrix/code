@@ -226,6 +226,7 @@ test('renderTasks shows a PR icon with its state only on rows with linked PRs', 
   const badges = findAll(box.get('task-list')!, 'span').filter((s) => s.className.startsWith('task-pr '))
   expect(badges.map((b) => b.className)).toEqual(['task-pr pr-merged', 'task-pr pr-open'])
   expect(badges[0].attrs.get('aria-label')).toBe('2 linked pull requests, merged')
+})
 
 // Scheduled routines on the page (ADR-144): repeat detection, labels and the form.
 describe('repeat detection', () => {
