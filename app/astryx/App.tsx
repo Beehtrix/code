@@ -1309,8 +1309,7 @@ export function App() {
             </HStack>
           }
         />
-          {!agent.demo && <RepeatHint repeat={repeat} onConvert={(x) => setConverting({ name: '', prompt: x.prompt })} onNever={async (x) => { const failed = await routines.dismiss(x.key); if (failed) toast({ body: failed, uniqueID: 'routine' }) }} />}
-          <ChatLayout density="spacious" style={{ flex: 1, minHeight: 0 }} composer={<Composer agent={agent} value={value} setValue={setValue} onOpenSettings={() => setKeyOpen(true)} skillsOpen={skillsOpen} setSkillsOpen={setSkillsOpen} />}>
+          <ChatLayout density="spacious" style={{ flex: 1, minHeight: 0 }} composer={<>{!agent.demo && <RepeatHint repeat={repeat} onConvert={(x) => setConverting({ name: '', prompt: x.prompt })} onNever={async (x) => { const failed = await routines.dismiss(x.key); if (failed) toast({ body: failed, uniqueID: 'routine' }) }} />}<Composer agent={agent} value={value} setValue={setValue} onOpenSettings={() => setKeyOpen(true)} skillsOpen={skillsOpen} setSkillsOpen={setSkillsOpen} /></>}>
             {agent.activeId ? <Thread agent={agent} onOpen={openPanel} onPaste={agent.status.terminal ? paste : undefined} /> : <Landing onPick={setValue} />}
           </ChatLayout>
         </VStack>
