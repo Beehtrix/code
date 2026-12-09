@@ -210,7 +210,7 @@ export function toolCalls(items = [], fallback = 'Other') {
 
 // What a failed command printed: its exit code with a plain cause, and stdout and stderr apart.
 // Reads "Exit code N" above, "exit N" or "timed out" below, and [stdout] / [stderr] marker lines.
-const EXIT_CAUSE = { 1: 'the command reported an error', 2: 'the command was used wrongly', 124: 'it timed out', 126: 'the command could not be run', 127: 'the command was not found', 130: 'it was interrupted', 137: 'it was killed, often for lack of memory', 139: 'it crashed', 143: 'it was stopped' }
+const EXIT_CAUSE = { 1: 'the command reported an error', 2: 'the command was used wrongly', 124: 'it timed out', 126: 'the command could not be run', 127: 'the command was not found', 130: 'it was interrupted', 137: 'it was killed, by the system or because Flisk Code was closed while it ran', 139: 'it crashed', 143: 'it was stopped' }
 export function commandFailure(output = '') {
   const lines = String(output).split('\n')
   let code
