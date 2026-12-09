@@ -82,3 +82,9 @@ describe('markup contract', () => {
     expect(usage).toContain("t.unreported === t.turns ? 'Tokens not reported'")
   })
 })
+
+test('the native approval card leaves room under the last thread row', () => {
+  const src = (f: string) => readFileSync(join(dir, '..', 'astryx', f), 'utf8')
+  expect(src('App.tsx')).toContain('s20-approval-room')
+  expect(src('shell.css')).toMatch(/\.s20-approval-room\s*\{[^}]*height:/)
+})

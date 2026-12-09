@@ -596,6 +596,8 @@ function Thread({ agent, onOpen, onPaste }) {
           <span className="fl-act-row"><span className="fl-act-mark"><Icon icon={ClockIcon} size="sm" color="secondary" label="Waiting for approval" /></span><span className="fl-act-body"><span className="fl-act-label">Waiting for you: {waiting.title}</span><span className="fl-elapsed">Decide on the approvals page {openApprovals ? '(⇧⌘A).' : '(link in your terminal).'}</span></span></span>
           <CodeBlock code={waiting.summary} isWrapped maxHeight={160} size="sm" width="100%" />
           {openApprovals && <HStack><Button label="Open approvals" variant="secondary" size="sm" onClick={openApprovals} /></HStack>}
+          {/* The Mac app draws the card in a native view over the bottom of the thread (ADR-105): keep room under the last row so nothing stays covered. */}
+          {openApprovals && <div className="s20-approval-room" aria-hidden="true" />}
         </VStack>
       ) : (
         busy && <Working rows={agent.rows} />

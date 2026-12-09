@@ -4658,3 +4658,6 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-prettify-status:empty { display: none; }
 
 .fl-now-more { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+
+/* The native approval card sits over the bottom of the thread: this gap lets the last rows scroll above it. */
+.s20-approval-room { height: 340px; flex: none; }
