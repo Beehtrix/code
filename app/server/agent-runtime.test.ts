@@ -711,6 +711,28 @@ describe('pasted images (ADR-141)', () => {
     rmSync(root, { recursive: true, force: true })
     rmSync(data, { recursive: true, force: true })
   })
+  test('pixels Claude Code never kept (a turn stopped before it answered) go again with the next message, and only then', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'agent-rt-keep-root-'))
+    const data = mkdtempSync(join(tmpdir(), 'agent-rt-keep-data-'))
+    const seen: number[] = []
+    let answers = false
+    const agent = new TaskAgent(
+      { chat: async () => says('unused'), external: () => async (turn) => (seen.push(turn.images?.length ?? 0), answers && (turn.session.started = true), 'ok'), root, dataDir: data, approvals: { open: () => 'appr', status: () => 'pending' }, pollMs: 1 },
+      'task-keep-img',
+      'ask',
+    )
+    const png = { name: 'a.png', mediaType: 'image/png', base64: 'aGVsbG8=' }
+    agent.append({ role: 'user', content: 'look\n\nAttached image: a.png', images: [png] })
+    await agent.run()
+    agent.append({ role: 'user', content: 'again' })
+    answers = true
+    await agent.run()
+    agent.append({ role: 'user', content: 'and again' })
+    await agent.run()
+    expect(seen).toEqual([1, 1, 0])
+    rmSync(root, { recursive: true, force: true })
+    rmSync(data, { recursive: true, force: true })
+  })
   test('reach the model as an image part, and stay out of the transcript row', async () => {
     const root = mkdtempSync(join(tmpdir(), 'agent-rt-img-root-'))
     const data = mkdtempSync(join(tmpdir(), 'agent-rt-img-data-'))
