@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ChatFn } from '../../packages/core/src/loop'
-import type { Msg, Reply } from '../../packages/core/src/provider'
+import { InferenceError, type Msg, type Reply } from '../../packages/core/src/provider'
 import type { TaintState } from '../../packages/core/src/modes'
 import { TaskAgent, type RuntimeOpts } from './agent-runtime'
 
@@ -43,7 +43,7 @@ describe('subagents fan-out for any provider', () => {
       toolCalls: [{ id: 's1', name: 'subagents', args: { tasks: [{ prompt: 'look one', label: 'One' }, { prompt: 'look two', label: 'Two' }] } }],
     })
     const agent = new TaskAgent(
-      { chat: scripted([fan(), says('answer A'), says('answer B'), says('final')]), root, dataDir: data, approvals: { open: () => 'appr', status: () => 'pending' }, pollMs: 1 },
+      { chat: scripted([fan(), says('answer A'), says('answer B'), says('final')]), root, dataDir: data, approvals: { open: () => 'appr', status: () => 'pending' }, pollMs: 1, keepThreads: true },
       'task-fan',
       'ask',
     )
@@ -56,6 +56,8 @@ describe('subagents fan-out for any provider', () => {
     const history = (agent as unknown as { history: Array<{ tool_call_id?: string; content: string }> }).history
     expect(history.find((m) => m.tool_call_id === 's1')?.content).toContain('answer A')
     expect(rows.find((m) => m.content === 'final')).toBeDefined()
+    // A finished sub-agent row has no words of its own; saving the thread must still work.
+    expect(rows.some((m) => m.content.startsWith('Not saved to disk'))).toBe(false)
     rmSync(root, { recursive: true, force: true })
     rmSync(data, { recursive: true, force: true })
   })
@@ -334,6 +336,16 @@ describe('TaskAgent failed turns', () => {
     rmSync(dataDir, { recursive: true, force: true })
   })
 
+  test('a failed provider request leaves its cause in the thread, not only in the page notice', async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), 'agent-rt-cause-'))
+    const chat: ChatFn = async () => { throw new InferenceError('auth', 'inference 401', 401) }
+    const agent = createAgentRuntime({ chat, root: taintRoot, dataDir, approvals: { open: () => 'appr', status: () => 'pending' }, pollMs: 1, keepThreads: true }).openSession('t-cause', 'ask', goal)
+    agent.append({ role: 'user', content: 'hi' })
+    await expect(agent.run()).rejects.toThrow('inference 401')
+    expect(agent.messages.at(-1)!.content).toContain('rejected the API key (401)')
+    rmSync(dataDir, { recursive: true, force: true })
+  })
+
   test('with no key the message leaves no trace in the model history', async () => {
     let fail = true
     const seen: string[][] = []
@@ -574,7 +586,8 @@ describe('TaskAgent hosted turns', () => {
     let cards = 0
     const agent = new TaskAgent({ chat: scripted([]), root: taintRoot, dataDir: taintData, approvals: { open: () => String(++cards), status: () => 'approved' }, pollMs: 1 }, 'task-long', 'ask')
     const call = (n: number) => ({ id: 'w', name: 'write_file', args: { path: 'a.txt', content: 'x'.repeat(n) } })
-    expect(await (agent as any).awaitApproval(call(150_000))).toBe(false)
+    const refused = await (agent as any).awaitApproval(call(150_000))
+    expect(refused).toEqual({ note: expect.stringContaining('smaller pieces'), system: true })
     expect(cards).toBe(0)
     expect(await (agent as any).awaitApproval(call(100_000))).toBe(true)
     expect(cards).toBe(1)
