@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { isoOrEmpty, renderTasks } from './panels.js'
-import { ageLabel, buildTaskList } from './tasks-list.js'
+import { ageLabel, buildTaskList, pullRequestLinks } from './tasks-list.js'
 
 // Fake DOM for renderTasks: panels.js reads the global document through dom.js and builds nodes with instanceof Node.
 class FakeNode {
@@ -189,4 +189,22 @@ test('renderTasks writes titles as text and omits the age when the time is unkno
 test('panels.js renderTasks source never builds HTML strings', () => {
   const src = readFileSync(new URL('./panels.js', import.meta.url), 'utf8')
   expect(src).not.toMatch(/innerHTML|insertAdjacentHTML|outerHTML/)
+})
+
+test('pullRequestLinks keeps https pull request links, labels them, and drops duplicates and junk', () => {
+  const links = pullRequestLinks({
+    pullRequests: [
+      'https://github.com/flisk-sh/code/pull/99',
+      { url: 'https://github.com/flisk-sh/code/pull/99' },
+      { url: 'https://github.com/flisk-sh/code/pull/7/', title: 'Fix it' },
+      'http://insecure.example/pull/1',
+      'javascript:alert(1)',
+      'not a url',
+      { url: 'https://example.com/review/abc' },
+    ],
+  })
+  expect(links.map((l) => l.label)).toEqual(['#99', '#7', 'PR'])
+  expect(links[1].title).toBe('Fix it')
+  expect(pullRequestLinks({})).toEqual([])
+  expect(pullRequestLinks(undefined)).toEqual([])
 })

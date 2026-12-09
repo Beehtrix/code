@@ -14,6 +14,7 @@ import {
   renderChanges,
   renderGit,
   renderGoal,
+  renderPrBadges,
   renderPreview,
   renderTasks,
   renderTranscript,
@@ -64,6 +65,7 @@ async function refreshActive() {
   const task = state.tasks.find((t) => String(t.id) === state.activeId)
   $('active-title').textContent = task ? task.title || 'Untitled task' : 'No task selected'
   renderGoal(task?.goal, task?.state)
+  renderPrBadges(task)
   // The select shows the mode of the task on screen, so Autopilot is never on unseen.
   if (task?.mode) $('mode').value = task.mode
   if (!state.activeId) {
