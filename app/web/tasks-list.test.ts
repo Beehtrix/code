@@ -218,8 +218,8 @@ test('renderTasks shows a PR icon with its state only on rows with linked PRs', 
   renderTasks(
     [
       { ...row('aaaaaaaaaaaaaaaa', 'none', MIN) },
-      { ...row('bbbbbbbbbbbbbbbb', 'merged one', 2 * MIN), prs: [{ url: 'u', state: 'closed' }, { url: 'v', state: 'merged' }] },
-      { ...row('cccccccccccccccc', 'open one', 3 * MIN), prs: [{ url: 'u', state: 'open' }] },
+      { ...row('bbbbbbbbbbbbbbbb', 'merged one', 2 * MIN), pullRequests: [{ url: 'u', state: 'closed' }, { url: 'v', state: 'merged' }] },
+      { ...row('cccccccccccccccc', 'open one', 3 * MIN), pullRequests: [{ url: 'u', state: 'open' }] },
     ],
     null,
   )

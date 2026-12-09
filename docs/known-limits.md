@@ -119,3 +119,5 @@ What is recorded is which subagents one reply started (Claude's own, or a provid
 - **Reporting.** [SECURITY.md](../SECURITY.md) asks reporters not to open a public issue. Its private reporting channel is still an owner placeholder.
 - **Stop and hosted models.** Stop ends a running command and starts nothing new. A model request already sent is left to end, and its answer is dropped. A `web_fetch` already running ends on its own.
 - **Allowed commands** (ADR-132) match the command line, not what it runs. A shell command that fetches from the network does not count as outside content.
+
+**Pull request icons** come from `gh pr list --head` for the project's current branch (not on `main` or `master`) and from pull request links the task printed, read with `gh pr view`. A task has no branch of its own, so every task of the project shows the checkout's current branch's pull requests. Answers are cached for a minute and filled in the background, so an icon can take a few seconds to appear. Without `gh`, or logged out, printed links show with no state and nothing else is said.

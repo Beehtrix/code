@@ -42,6 +42,7 @@ export function toTask(summary) {
     ...(summary?.pinned === true ? { pinned: true } : {}),
     ...(summary?.usage && typeof summary.usage === 'object' ? { usage: summary.usage } : {}),
     ...(summary?.ended ? { ended: String(summary.ended) } : {}),
+    ...(Array.isArray(summary?.pullRequests) && summary.pullRequests.length ? { pullRequests: summary.pullRequests } : {}),
     ...(summary?.cancelled === true ? { cancelled: true } : {}),
   }
 }

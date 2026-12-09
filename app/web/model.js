@@ -65,7 +65,7 @@ export function sidebarTasks(tasks = [], activeId = null, now = Date.now()) {
         waiting: t.waiting === true,
         archived: t.archived === true,
         pinned: t.pinned === true,
-        pr: prSummary(t.pullRequests ?? t.prs),
+        pr: prSummary(t.pullRequests),
         updatedAt,
         time: relativeTime(updatedAt, now),
       }

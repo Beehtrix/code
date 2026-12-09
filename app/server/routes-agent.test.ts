@@ -1,11 +1,12 @@
-import { describe, expect, test } from 'bun:test'
+import { afterAll, describe, expect, test } from 'bun:test'
 import { createGoal, start } from '../../packages/core/src/goal'
 import type { PendingApproval } from '../../packages/core/src/session'
 import { approvalPayload } from './agent-runtime'
 import { cleanEnhanced, enhancePrompt, ENHANCER_SYSTEM } from './enhance'
 import { payloadHash } from './approval'
 import { type AgentSession, createAgentRoutes, MAX_MESSAGE_CHARS } from './routes-agent'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createPullRequests } from './pull-requests'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRoutines, nextRun, parseSchedule, type Routine } from './routines'
@@ -560,5 +561,53 @@ describe('routine routes and timer', () => {
     expect(back.dismissed).toEqual(['fix the build'])
     expect(JSON.parse(readFileSync(join(t.dir, 'routines.json'), 'utf8')).routines).toHaveLength(1)
     t.done()
+  })
+})
+
+describe('pull requests in the task summary', () => {
+  const dirs: string[] = []
+  const repo = (branch: string, gh: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'prs-'))
+    dirs.push(dir)
+    Bun.spawnSync(['git', 'init', '-q', '-b', branch, dir])
+    Bun.spawnSync(['git', '-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'x'])
+    const bin = join(dir, 'fake-gh')
+    writeFileSync(bin, `#!/bin/sh\n${gh}\n`, { mode: 0o755 })
+    return { dir, bin }
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 400))
+  const list = async (call: ReturnType<typeof setup>['call']) => ((await (await call('/api/tasks')).json()) as { tasks: { pullRequests?: { url: string; state?: string }[] }[] }).tasks[0]
+  afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })))
+
+  test('finds the pull requests of the branch and of links the task printed, with their state', async () => {
+    const { dir, bin } = repo('feat', `case "$2" in list) [ "$4" = feat ] && echo '[{"url":"https://github.com/o/r/pull/5","number":5,"state":"OPEN","title":"T"}]' ;; view) echo '{"url":"'$3'","number":9,"state":"MERGED","title":"U"}' ;; esac`)
+    const { call, sessions } = setup({ pullRequests: createPullRequests({ repo: dir, gh: bin }).for })
+    const made = (await (await call('/api/tasks', 'POST', { goal: goalBody })).json()) as { id: string }
+    sessions.get(made.id)!.append({ role: 'tool', content: 'created https://github.com/o/r/pull/9 and see https://github.com/o/r/pull/9.' })
+    await call('/api/tasks')
+    await settle()
+    await call('/api/tasks') // the page asks again every few seconds: the branch is known now
+    await settle()
+    const t = await list(call)
+    expect(t.pullRequests?.map((p) => [p.url, p.state])).toEqual([['https://github.com/o/r/pull/5', 'open'], ['https://github.com/o/r/pull/9', 'merged']])
+  })
+
+  test('without gh the printed links still show, with no state, and nothing fails', async () => {
+    const { dir } = repo('feat', 'true')
+    const { call, sessions } = setup({ pullRequests: createPullRequests({ repo: dir, gh: join(dir, 'no-such-gh') }).for })
+    const made = (await (await call('/api/tasks', 'POST', { goal: goalBody })).json()) as { id: string }
+    sessions.get(made.id)!.append({ role: 'assistant', content: 'PR: https://github.com/o/r/pull/3' })
+    await call('/api/tasks')
+    await settle()
+    expect((await list(call)).pullRequests).toEqual([{ url: 'https://github.com/o/r/pull/3', number: 3 }])
+  })
+
+  test('the main branch has no pull requests of its own, and a task with none has no field', async () => {
+    const { dir, bin } = repo('main', 'echo \'[{"url":"https://github.com/o/r/pull/1","state":"OPEN"}]\'')
+    const { call } = setup({ pullRequests: createPullRequests({ repo: dir, gh: bin }).for })
+    await call('/api/tasks', 'POST', { goal: goalBody })
+    await call('/api/tasks')
+    await settle()
+    expect((await list(call)).pullRequests).toBeUndefined()
   })
 })

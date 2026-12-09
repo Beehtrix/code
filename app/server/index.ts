@@ -14,6 +14,7 @@ import { AgentError, createClaudeAgent } from './claude-agent'
 import claudeLocal from '../connectors/claude-local.json'
 import { createAgentRoutes } from './routes-agent'
 import { enhancePrompt } from './enhance'
+import { createPullRequests } from './pull-requests'
 import { createRoutines } from './routines'
 import { createUsage, keyAccount } from './usage'
 import { HIDDEN_REMOTE, listSkills, loadRemote, REMOTE_SOURCE, wantsRemote } from './skills'
@@ -36,6 +37,8 @@ export interface Deps {
   /** Overrides for tests: the program to run, where PATH and HOME come from, and the run time limit. */
   claude?: { bin?: string; env?: Record<string, string | undefined>; timeoutMs?: number }
   approvalTtlMs?: number
+  /** Overrides for tests: the gh program that finds pull requests. */
+  gh?: string
   /** Project folder the agent may read and write. Defaults to the working directory. */
   projectRoot?: string
   /** Port for the approval origin; 0 picks a free one. */
@@ -162,6 +165,7 @@ export function start(port = 0, deps: Deps = {}) {
     knownKeys: () => savedKeys(),
     projectRoot: deps.projectRoot ?? process.cwd(),
     runTurn: runtime.runTurn,
+    pullRequests: createPullRequests({ repo: deps.projectRoot ?? process.cwd(), gh: deps.gh }).for,
     // Claude on this computer has no plain chat call here, so Prettify needs a model with a key.
     enhance: (text) => (settings.active === 'claude-local' ? Promise.reject(Object.assign(new Error('Prettify needs a model with a key; Claude on this computer is not used for it.'), { code: 'enhance-unavailable' })) : enhancePrompt(chatFn, text)),
     log: (line) => console.error(savedKeys().reduce((out, k) => redact(out, k), line)),
