@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Spinner } from '@astryxdesign/core/Spinner'
 import { duration, KEEP_COMMAND_MS, liveWork } from '../web/model.js'
-import { Mark } from './Steps'
+import { CommandLine, Mark } from './Steps'
 
 function useNow() {
   const [now, setNow] = useState(Date.now())
@@ -36,7 +36,7 @@ export function Working({ rows }) {
               <span className="fl-act-label" role="status" aria-live="polite" aria-atomic="true">{words}</span>
               {step?.startedAt && <span className="fl-took">{duration(now - step.startedAt)}</span>}
             </span>
-            {step && !agent && <code className="fl-cmd" title={step.name}>{step.name}</code>}
+            {step && !agent && <CommandLine text={step.name} />}
           </span>
         </div>
         {/* Actions that run side by side with it are rows too, so none of them is out of sight. */}
@@ -51,7 +51,7 @@ export function Working({ rows }) {
                       <span className="fl-act-label">{r.name.startsWith('Agent: ') ? r.name : r.about ?? 'Running a command'}</span>
                       {r.startedAt && <span className="fl-took">{duration(now - r.startedAt)}</span>}
                     </span>
-                    {!r.name.startsWith('Agent: ') && <code className="fl-cmd" title={r.name}>{r.name}</code>}
+                    {!r.name.startsWith('Agent: ') && <CommandLine text={r.name} />}
                   </span>
                 </span>
               </li>

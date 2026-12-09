@@ -464,3 +464,9 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 /* The repeat hint is a row of the thread, not part of the sticky composer dock: it scrolls with the thread and never covers it. */
 .s20-hint-row { position: static; z-index: auto; padding: 0 16px 12px; }
 .s20-hint-row:empty { display: none; }
+/* s20-command: a raw command wraps, keeps its line breaks, is capped in height, and its copy button has its own column. */
+.s20-command-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: start; min-width: 0; }
+.s20-command-text { display: block; -webkit-line-clamp: unset; max-height: 7.8em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
+.s20-command-text.is-open { max-height: 40vh; }
+.s20-command-btn { grid-column: 2; font: 11px/1.4 system-ui, sans-serif; color: var(--color-text-secondary); background: none; border: 0; padding: 0 2px; cursor: pointer; white-space: nowrap; min-width: 4.5em; text-align: right; }
+.s20-command-more { grid-column: 1 / -1; justify-self: start; text-align: left; }

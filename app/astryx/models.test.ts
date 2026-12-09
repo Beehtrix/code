@@ -224,3 +224,12 @@ test('find-in-thread: matches stay readable in the dark theme, the count is anno
   expect(find).toContain('Match ')
   expect(find).toContain('opener.current')
 })
+
+test('a raw command wraps in a capped box with its own copy button, never a line clamp', async () => {
+  const css = await Bun.file(new URL('./shell.css', import.meta.url)).text()
+  const steps = await Bun.file(new URL('./Steps.tsx', import.meta.url)).text()
+  expect(css).toMatch(/\.s20-command-text \{[^}]*max-height[^}]*white-space: pre-wrap/)
+  expect(css).toContain('.s20-command-box { display: grid')
+  expect(steps).toContain('export function CommandLine')
+  expect(steps).toContain('aria-label="Copy command"')
+})
