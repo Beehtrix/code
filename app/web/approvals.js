@@ -120,10 +120,11 @@ function card(a) {
     if (!shownAsPath) c.append(el('pre', '', v.text))
   }
   const row = el('div', 'row')
-  const button = (into, cls, label, path, extra) => {
+  const button = (into, cls, label, path, extra, gate) => {
     const b = el('button', cls, label)
     b.type = 'button'
     b.addEventListener('click', async () => {
+      if (gate?.()) return
       b.disabled = true
       const err = await post(path, { approvalId: a.approvalId, payloadSha256: a.payloadSha256, ...extra?.() }).catch(() => `${path} failed`)
       await refresh()
@@ -134,23 +135,49 @@ function card(a) {
       }
     })
     into.append(b)
+    return b
   }
   const labels = autopilot === true ? ['Turn on Autopilot', 'Keep Co-pilot'] : aiLogin ? ['Turn on Claude', 'Keep it off'] : tool === 'add_folder' ? ['Allow this folder', 'Do not allow'] : ['Approve', 'Deny']
   button(row, 'approve', labels[0], '/approve')
   if (a.exact) button(row, '', 'Allow this exact command for this task', '/approve', () => ({ always: true }))
-  button(row, 'deny', labels[1], '/deny')
+  const deny = button(row, 'deny', labels[1], '/deny', () => ({ note: note?.value }), () => {
+    if (!note || deny.s20Confirm) return false
+    note.hidden = false
+    deny.textContent = `Confirm: ${labels[1]}`
+    deny.s20Confirm = true
+    note.focus?.()
+    return true
+  })
+  const approve = row.children[0]
   c.append(row)
+  // One Deny. Choosing it opens the optional "what to do instead" field and the same button then confirms.
+  let note = null
   if (autopilot !== true && !aiLogin) {
-    const instead = el('div', 'row')
-    const note = el('textarea', 'note')
+    note = el('textarea', 's20-approval-note')
     note.rows = 2
     note.maxLength = 2000
-    note.placeholder = 'What should it do instead?'
+    note.hidden = true
+    note.placeholder = 'Optional: tell it what to do instead'
     note.ariaLabel = note.placeholder
-    instead.append(note)
-    button(instead, 'deny', 'Deny and say what to do instead', '/deny', () => ({ note: note.value }))
-    c.append(instead)
+    c.append(note)
   }
+  const label = labels[1]
+  const closeDeny = () => { if (note) note.hidden = true; deny.textContent = label; deny.s20Confirm = false }
+  // Keys act on the focused card only. Enter alone never approves.
+  c.tabIndex = 0
+  c.addEventListener('keydown', (e) => {
+    const cmd = e.metaKey || e.ctrlKey
+    if (e.key === 'Escape' && deny.s20Confirm) { closeDeny(); c.focus?.() }
+    else if (cmd && e.key === 'Enter') { e.preventDefault(); (deny.s20Confirm ? deny : approve).click() }
+    else if (cmd && e.key === 'Backspace') { e.preventDefault(); deny.click() }
+  })
+  const hint = el('div', 's20-approval-hint muted', note ? 'Cmd+Enter approves, Cmd+Backspace denies, Esc goes back. Enter alone does nothing.' : 'Cmd+Enter approves.')
+  c.append(hint)
+  const left = el('div', 's20-approval-left muted')
+  c.append(left)
+  c.s20Expires = Number(a.expiresAt)
+  c.s20Left = left
+  c.s20Row = [approve, deny]
   return c
 }
 
@@ -176,5 +203,17 @@ async function refresh() {
   }
 }
 
-refresh()
+// A visible countdown on every card: the approval lapses by itself and then cannot be decided.
+function countdown() {
+  for (const node of onScreen.values()) {
+    if (!(node.s20Expires > 0)) continue
+    const s = Math.ceil((node.s20Expires - Date.now()) / 1000)
+    node.s20Left.textContent = s > 0 ? `Expires in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'Expired: ask the task again.'
+    node.s20Left.className = s <= 60 ? 's20-approval-left warn' : 's20-approval-left muted'
+    if (s <= 0) for (const b of node.s20Row) b.disabled = true
+  }
+  setTimeout(countdown, 1000)
+}
+
+refresh().then(countdown)
 setInterval(refresh, 2000)
