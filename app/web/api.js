@@ -40,6 +40,7 @@ export function toTask(summary) {
     ...(summary?.waiting === true ? { waiting: true } : {}),
     ...(summary?.archived === true ? { archived: true } : {}),
     ...(summary?.pinned === true ? { pinned: true } : {}),
+    ...(summary?.usage && typeof summary.usage === 'object' ? { usage: summary.usage } : {}),
     ...(summary?.ended ? { ended: String(summary.ended) } : {}),
     ...(summary?.cancelled === true ? { cancelled: true } : {}),
   }
@@ -209,6 +210,12 @@ export const deleteRoutine = (fetchImpl, id) => routes(fetchImpl, `/api/routines
 export const runRoutine = (fetchImpl, id) => routes(fetchImpl, `/api/routines/${encodeURIComponent(id)}/run`, json('POST'))
 // "Do not offer this again." The key is the normalized prompt from findRepeat.
 export const dismissRepeat = (fetchImpl, key) => routes(fetchImpl, '/api/routines/dismiss', json('POST', { key }))
+
+// Token usage (ADR-145): { rows, totals, limits } for range 'today' | 'week' | 'all'.
+export const getUsage = (fetchImpl, range) => call(fetchImpl, `/api/usage?range=${encodeURIComponent(range)}`).then((r) => {
+  if (outdated(r)) throw new ApiError('Restart Flisk Code to see Usage.', 404)
+  return must(r)
+})
 
 // Lists pending approvals for a task. Decisions are made on the approval origin, never here.
 export function listApprovals(fetchImpl, taskId) {

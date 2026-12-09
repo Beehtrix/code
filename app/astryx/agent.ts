@@ -520,7 +520,12 @@ export function useAgent() {
   )
   const approvals = useMemo(() => approvalCards(here ? pending : NONE, Date.now()), [here, pending, clock])
   const changesCard = useMemo(() => changeSummaryCard(here ? changes : null), [here, changes])
-  const goal = useMemo(() => goalCard(active?.goal, active?.state), [active?.goal, active?.state])
+  const goal = useMemo(() => {
+    // The goal's own token count is never set; the task's reported usage is the real number (ADR-145).
+    const u = active?.usage
+    const total = u ? u.input + u.output : 0
+    return goalCard(active?.goal && total > 0 ? { ...active.goal, tokens: total } : active?.goal, active?.state)
+  }, [active?.goal, active?.state, active?.usage])
   const doc = useMemo(
     () => (DEMO ? (activeId === DEMO_ACTIVE_ID ? { title: DEMO_DOC.title, sub: DEMO_DOC.sub, markdown: demoMarkdown(DEMO_DOC) } : null) : docFromMessages(active, said)),
     [activeId, active, said],

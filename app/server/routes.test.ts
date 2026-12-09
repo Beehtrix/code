@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { saveKey } from '../../packages/core/src/keystore'
@@ -7,6 +7,7 @@ import { start } from './index'
 import type { GitRead } from '../../packages/core/src/git-panel'
 import { handleGit } from './routes-git'
 import { ASTRYX_STYLE_HASHES } from './static'
+import { claudeAccount, claudeLimits, createUsage, keyAccount } from './usage'
 
 const keyPath = join(mkdtempSync(join(tmpdir(), 'fcr-')), 'key')
 let sentAuth = ''
@@ -416,4 +417,50 @@ test('the skill list hides workflow-authoring but still offers the other remote 
   } finally {
     t.server.stop(true)
   }
+})
+
+describe('token usage store (ADR-145)', () => {
+  const acct = { id: 'a1', label: 'a@x.test', kind: 'login' as const }
+  const t = (n: number) => ({ input: n, output: 1, cacheRead: 0, cacheWrite: 0 })
+  test('keys the rows by provider, account and model; week rolls over; unreported is not estimated; file is 0600', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fcr-usage-'))
+    let now = new Date(2026, 5, 10, 12).getTime()
+    const u = createUsage(dir, () => now)
+    u.record({ provider: 'p', account: acct, model: 'm1', tokens: t(10) })
+    u.record({ provider: 'p', account: { ...acct, id: 'a2' }, model: 'm1', tokens: t(5) })
+    u.record({ provider: 'p', account: acct, model: 'm1', tokens: null })
+    expect(u.report('today').rows.map((r: any) => [r.accountId, r.input, r.turns, r.unreported])).toEqual([['a1', 10, 2, 1], ['a2', 5, 1, 0]])
+    now += 3 * 86400_000
+    u.record({ provider: 'p', account: acct, model: 'm1', tokens: t(1) })
+    expect(u.report('today').totals.input).toBe(1)
+    expect(u.report('week').totals.input).toBe(16)
+    now += 5 * 86400_000
+    expect(u.report('week').totals.input).toBe(1)
+    expect(u.report('all').totals.input).toBe(16)
+    u.flush()
+    expect(statSync(join(dir, 'usage.json')).mode & 0o777).toBe(0o600)
+    expect(createUsage(dir, () => now).report('all').totals.input).toBe(16)
+  })
+  test('limits are shown only while the window is still open, and only when well formed', () => {
+    const now = Date.now()
+    const u = createUsage(mkdtempSync(join(tmpdir(), 'fcr-usage-')), () => now)
+    u.limit('a1', { fiveHour: { utilization: 0.4, resetsAt: now / 1000 + 60 }, sevenDay: { utilization: 0.1, resetsAt: now / 1000 - 60 } })
+    expect(Object.values(u.report('all').limits)[0]).toMatchObject({ fiveHour: { utilization: 0.4 } })
+    expect((Object.values(u.report('all').limits)[0] as any).sevenDay).toBeUndefined()
+    expect(claudeLimits({ rate_limit_info: { unifiedWindows: { five_hour: { utilization: 2, resetsAt: 5 } } } })).toBeNull()
+    expect(claudeLimits({})).toBeNull()
+  })
+  test('account ids are stable, differ per login, and never hold the key or the email', () => {
+    expect(claudeAccount({ email: 'a@x.test', orgId: 'o' })!.id).toBe(claudeAccount({ email: 'a@x.test', orgId: 'o' })!.id)
+    expect(claudeAccount({ email: 'a@x.test', orgId: 'o' })!.id).not.toBe(claudeAccount({ email: 'b@x.test', orgId: 'o' })!.id)
+    expect(claudeAccount({ authMethod: 'x' })).toBeNull()
+    const k = keyAccount('sk-secret-abcdef', 'Nexus')
+    expect(JSON.stringify(k)).not.toContain('secret')
+    expect(keyAccount('other-key', 'Nexus').id).not.toBe(k.id)
+  })
+  test('GET /api/usage needs the session and a known range', async () => {
+    expect((await fetch(s.url + '/api/usage')).status).toBeGreaterThanOrEqual(400)
+    expect((await call('/api/usage?range=today', 'GET')).status).toBe(200)
+    expect((await call('/api/usage?range=bogus', 'GET')).status).toBe(400)
+  })
 })

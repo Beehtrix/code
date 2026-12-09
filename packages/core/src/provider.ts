@@ -16,7 +16,20 @@ export const textOf = (c: Msg['content']): string => (typeof c === 'string' ? c 
 export const textChars = (m: Msg): number => textOf(m.content).length
 export interface ToolSpec { name: string; description: string; parameters: object }
 export interface ToolCall { id: string; name: string; args: unknown }
-export interface Reply { text: string; toolCalls: ToolCall[]; model: string; cut?: boolean }
+/** Tokens the provider reported for one call. Absent when it reported none: never estimated. */
+export interface Usage { input: number; output: number; cached?: number }
+export interface Reply { text: string; toolCalls: ToolCall[]; model: string; cut?: boolean; usage?: Usage }
+
+const count = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : null)
+
+/** The usage block of an OpenAI-style reply, or undefined unless both counts are valid non-negative integers. */
+export function parseUsage(u: any): Usage | undefined {
+  const input = count(u?.prompt_tokens)
+  const output = count(u?.completion_tokens)
+  if (input === null || output === null) return undefined
+  const cached = count(u?.prompt_tokens_details?.cached_tokens)
+  return { input, output, ...(cached !== null ? { cached } : {}) }
+}
 
 export const MAX_TOKENS_CAP = 8192
 export const DEFAULT_MAX_TOKENS = 1024
@@ -142,7 +155,7 @@ export async function chat(o: ChatOpts): Promise<Reply> {
   })
   // A truncated reply may hold a half-written tool call: reject it, never run it (ADR-107).
   if (choice.finish_reason === 'length' && toolCalls.length > 0) throw Object.assign(new InferenceError('protocol', 'inference reply truncated; tool calls rejected'), { truncated: true })
-  return { text: typeof m.content === 'string' ? m.content : '', toolCalls, model: typeof j.model === 'string' ? j.model : '', ...(choice.finish_reason === 'length' ? { cut: true } : {}) }
+  return { text: typeof m.content === 'string' ? m.content : '', toolCalls, model: typeof j.model === 'string' ? j.model : '', ...(choice.finish_reason === 'length' ? { cut: true } : {}), ...(parseUsage(j.usage) ? { usage: parseUsage(j.usage) } : {}) }
 }
 
 // Streams text deltas from server-sent events. Tool calls are not streamed; use chat() when tools are needed.
