@@ -16,6 +16,8 @@ interface Saved {
   accounts: Record<string, Account & { provider: string }>
   days: Record<string, Record<string, Bucket>>
   limits: Record<string, Limits>
+  /** A rotated key's fingerprint account -> the account the person said it continues. */
+  aliases?: Record<string, string>
 }
 
 export const RANGES = ['today', 'week', 'all'] as const
@@ -104,10 +106,34 @@ export function createUsage(dataDir: string, now: () => number = Date.now) {
     }
   }
 
+  const resolve = (id: string) => saved.aliases?.[id] ?? id
+
+  /** The newly saved key `from` continues the usage account `to` (a rotated key). False if `to` has no usage yet. */
+  function alias(from: string, to: string): boolean {
+    to = resolve(to)
+    if (from === to || !saved.accounts[to]) return false
+    ;(saved.aliases ??= {})[from] = to
+    later()
+    return true
+  }
+
+  /** Drops an account with its rows, limits and aliases (a mistyped key). Other accounts are not touched. */
+  function remove(id: string): boolean {
+    if (!saved.accounts[id]) return false
+    delete saved.accounts[id]
+    delete saved.limits[id]
+    for (const [k, v] of Object.entries(saved.aliases ?? {})) if (k === id || v === id) delete saved.aliases![k]
+    for (const keys of Object.values(saved.days)) for (const k of Object.keys(keys)) if (k.split('|')[1] === id) delete keys[k]
+    later()
+    return true
+  }
+
   /** Adds one call. `tokens` null means the provider reported none. */
   function record(r: { provider: string; account: Account; model: string; tokens: Tokens | null }): void {
-    const { id, ...rest } = r.account
-    saved.accounts[id] = { id, ...rest, provider: r.provider }
+    const { id: own, ...rest } = r.account
+    const id = resolve(own)
+    // A key that continues another account is counted there, under that account's own label.
+    if (id === own || !saved.accounts[id]) saved.accounts[id] = { id, ...rest, provider: r.provider }
     const today = (saved.days[day(now())] ??= {})
     const b = (today[`${r.provider}|${id}|${short(r.model, 80) || 'unknown'}`] ??= empty())
     b.turns++
@@ -148,15 +174,21 @@ export function createUsage(dataDir: string, now: () => number = Date.now) {
     return { range, rows: list, totals, limits }
   }
 
-  async function handle(req: Request): Promise<Response | null> {
+  /** `busy`: accounts the saved keys count into now. Removing one would only bring it back at the next call. */
+  async function handle(req: Request, busy: () => string[] = () => []): Promise<Response | null> {
     const url = new URL(req.url)
+    if (url.pathname === '/api/usage/account' && req.method === 'DELETE') {
+      const id = url.searchParams.get('id') ?? ''
+      if (busy().map(resolve).includes(id)) return Response.json({ error: 'this account is in use by a saved key: remove the key first' }, { status: 409 })
+      return remove(id) ? Response.json({ ok: true }) : Response.json({ error: 'unknown account' }, { status: 404 })
+    }
     if (url.pathname !== '/api/usage' || req.method !== 'GET') return null
     const range = url.searchParams.get('range') ?? 'today'
     if (!(RANGES as readonly string[]).includes(range)) return Response.json({ error: `range: one of ${RANGES.join(', ')}` }, { status: 400 })
     return Response.json(report(range as Range))
   }
 
-  return { record, limit, report, handle, flush: () => { if (timer) { clearTimeout(timer); flush() } } }
+  return { record, limit, report, handle, alias, remove, resolve, flush: () => { if (timer) { clearTimeout(timer); flush() } } }
 }
 
 export type UsageStore = ReturnType<typeof createUsage>

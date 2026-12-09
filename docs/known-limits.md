@@ -91,6 +91,8 @@ In Autopilot:
 
 One hosted provider by default, flisk-inference, with one default model, `flisk-wolf-chat`. There is no silent fallback to another model (ADR-120). Replies may be capped at 8192 output tokens (`MAX_TOKENS_CAP`).
 
+A task keeps the provider and model it had at its first message; switching the active provider only affects new tasks. The provider's saved key and base URL are still read live, so removing a key stops its running tasks (there is no fallback). A task made before this change is pinned at its next message. Pasting a new key over a saved one asks whether it is the same account: yes keeps the usage account, no starts a new one. Older rotations are not merged afterwards. A usage account can be removed from the Usage page unless a saved key still counts into it.
+
 ### Undo scope
 
 Undo covers file writes that the journal recorded for a task. It does not reverse shell commands, web fetches, or changes made outside the agent. It refuses with `409` when it cannot restore cleanly.
