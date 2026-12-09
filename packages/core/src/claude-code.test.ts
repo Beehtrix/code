@@ -212,3 +212,48 @@ test('claude is told to sign the commits it makes', () => {
   expect(said).toContain('Co-Authored-By: Claude Sonnet <noreply@anthropic.com>')
   expect(said).toContain('Co-Authored-By: Flisk Code <noreply@flisk.si>')
 })
+
+describe('a read-only Bash line runs without a card (ADR-146)', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'cc-ro-')))
+  const outside = realpathSync(mkdtempSync(join(tmpdir(), 'cc-ro-out-')))
+  for (const d of ['src', '.git', 'data']) mkdirSync(join(root, d))
+  writeFileSync(join(root, 'a.txt'), 'one two one')
+  writeFileSync(join(root, '.env'), 'K=1')
+  writeFileSync(join(outside, 'o.txt'), 'x')
+  symlinkSync(outside, join(root, 'link'))
+  const w: Where = { root, dataDir: join(root, 'data'), maxChars: 3000, cwd: root }
+  const kind = (command: string, where = w) => decide('Bash', { command }, where).kind
+  const ok = (cmds: string[], where = w) => cmds.forEach((c) => expect([c, kind(c, where)]).toEqual([c, 'allow']))
+  const asks = (cmds: string[], where = w) => cmds.forEach((c) => expect([c, kind(c, where)]).toEqual([c, 'card']))
+
+  test('plain reads and the small filter set', () => {
+    ok(['cat a.txt', 'ls', 'ls -la src', 'ps aux', 'ps -o pid,comm -p 1', 'head -n 5 a.txt', 'tail -20 a.txt', 'tail -n +2 a.txt', 'wc -l a.txt',
+      'grep -n "one" a.txt', "grep -nE 'a|b' a.txt", 'grep -i one', 'cat a.txt | cut -d , -f1', "ps aux | grep -v grep | cut -c1-80 | head -5",
+      'sort -k 2,2n -t , a.txt | uniq -c | sort -rn | head', `cat ${join(root, 'a.txt')}`, 'cat ./src/a.txt'])
+  })
+  test('chaining, redirection, substitution and expansion all ask', () => {
+    asks(['cat a.txt; ls', 'cat a.txt && ls', 'cat a.txt || ls', 'cat a.txt &', 'cat a.txt\nls', 'cat $(ls)', 'cat `ls`', 'cat "$(ls)"', 'cat "$HOME"', 'cat $HOME',
+      'cat a.txt > b', 'cat a.txt >> b', 'cat < a.txt', 'cat <<EOF', 'cat a.txt |& cat', 'cat a.txt | tee b', 'cat a.txt | sh', 'cat a.txt | xargs rm',
+      'ls *', 'cat a.t?t', 'cat a.[t]xt', 'cat {a.txt,b}', 'cat ~/x', 'cat =ls', 'cat a.txt #c', 'cat a.txt!', 'cat "a!"', 'cat \\a', 'ls (x)', 'ls ^a'])
+  })
+  test('programs that write, run or follow other programs ask', () => {
+    asks(['sed -i s/a/b/ a.txt', 'sed -n p a.txt', 'find . -exec rm {} +', 'find .', 'xargs ls', 'env FOO=1 ls', 'FOO=1 ls', 'tee b', 'awk 1 a.txt', 'echo hi',
+      'bash -c ls', 'cp a.txt b', 'rm a.txt', 'touch b', 'tail -f a.txt', 'tail -F a.txt', 'sort -o b a.txt', 'sort --output=b a.txt', 'sort -T x a.txt',
+      'sort --compress-program=sh a.txt', 'uniq a.txt b', 'grep -r x .', 'grep -R x .', 'grep -f a.txt a.txt', 'grep -e x a.txt', 'grep --include=x x a.txt',
+      'ls -R', 'cat -- a.txt', 'cat -', 'wc --files0-from=a.txt', 'head -n x a.txt', 'cut -f a.txt', 'ps aux; ls', 'ps $(x)', '/bin/cat a.txt', './cat a.txt', 'CAT a.txt',
+      'cat a.txt | cat', 'cat a.txt | ls', 'cat a.txt |', '| cat', 'ls | | cat', 'toString', 'constructor', "grep 'x", 'cat "a.txt'])
+  })
+  test('paths stay in the project and out of secrets, .git and the app data folder', () => {
+    asks(['cat .env', 'cat ../x', 'cat src/../../x', 'cat /etc/passwd', `cat ${join(outside, 'o.txt')}`, 'cat link/o.txt', 'ls link', 'cat .git/config', 'ls .git', 'ls data',
+      'cat a.txt nope/../../x', "cat 'a.txt' /etc/hosts", 'grep x a.txt /etc/hosts', 'cat src/.env', 'ls ~', 'ls -la ~/Library/Logs'])
+    asks(['ls', 'cat a.txt'], { ...w, cwd: outside })
+    asks(['ls', 'cat a.txt'], { ...w, cwd: join(root, '.git') })
+    asks(['ls', 'cat a.txt'], { ...w, cwd: join(root, 'link') })
+    asks(['ls', 'cat a.txt'], { ...w, cwd: undefined })
+    asks(['ls'], { ...w, cwd: '/nonexistent/place' })
+  })
+  test('an allowed folder counts like the project, and a long line asks', () => {
+    ok(['cat o.txt', 'ls'], { ...w, cwd: outside, folders: [outside] })
+    asks([`cat ${'a'.repeat(2001)}`], { ...w, maxChars: 5000 })
+  })
+})

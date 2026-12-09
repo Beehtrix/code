@@ -7,6 +7,7 @@ import { homedir } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { isInside, isSecretPath, realpathOfExisting, resolveInProject } from './paths'
 import type { Effort } from './policy'
+import { readOnlyCommand } from './read-only-command'
 
 export const PROTOCOL = 'claude-stream-json'
 
@@ -179,6 +180,8 @@ export interface Where {
   mcp?: string
   /** Real paths of the other folders this run was started with (ADR-135). */
   folders?: readonly string[]
+  /** Where the command runs, as Claude Code reports it. Without it no Bash line counts as read-only (ADR-146). */
+  cwd?: string
 }
 
 export type CardArgs = Record<string, string | number | boolean>
@@ -315,6 +318,7 @@ function judge(tool: string, input: Record<string, unknown>, w: Where): Verdict 
     if (typeof input.timeout === 'number') args.timeout = input.timeout
     else if (input.timeout !== undefined) return deny('timeout must be a number')
     if (typeof input.description === 'string') args.description = input.description
+    if (w.cwd && readOnlyCommand(command, w.cwd, w.root, w.folders ?? [], w.dataDir)) return { kind: 'allow', target: command }
     return { kind: 'card', target: command, args }
   }
   const file = text('file_path')
