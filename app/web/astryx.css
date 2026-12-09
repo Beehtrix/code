@@ -4658,3 +4658,8 @@ body:has(button[aria-label="Expand sidebar"]) .fl-main.is-wide .fl-panelbar { pa
 .fl-prettify-status:empty { display: none; }
 
 .fl-now-more { display: flex; flex-direction: column; gap: 4px; padding-top: 4px; }
+
+/* Composer while a turn runs. The dock under the composer is a blur layer: thread text scrolled behind it showed
+   through below the box. An opaque dock hides it. */
+.fl-chat .astryx-chat-layout > :has(.astryx-chat-composer) { background: var(--color-background-surface); }
+.s20-composer-queue { border-radius: 999px; }
