@@ -11,6 +11,8 @@ export interface PullRequest {
   number?: number
   state?: 'open' | 'merged' | 'closed'
   title?: string
+  /** The checkout branch this was found by (`gh pr list --head`); absent for links the task printed. */
+  branch?: string
 }
 
 const PR_URL = /https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+/g
@@ -83,7 +85,7 @@ export function createPullRequests(o: { repo: string; gh?: string; git?: string;
       const b = branch()
       const found = b ? cached(`head:${b}`, async () => list(await run(gh, ['pr', 'list', '--head', b, '--state', 'all', '--limit', '5', '--json', FIELDS], o.repo))) : []
       const out = new Map<string, PullRequest>()
-      for (const p of found) out.set(p.url, p)
+      for (const p of found) out.set(p.url, { ...p, branch: b })
       for (const url of s.urls) {
         const [p] = cached(`url:${url}`, async () => list(`[${(await run(gh, ['pr', 'view', url, '--json', FIELDS], o.repo)) ?? 'null'}]`))
         if (!out.has(url)) out.set(url, p ?? { url, number: Number(url.split('/').pop()) })
