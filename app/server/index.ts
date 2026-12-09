@@ -179,16 +179,19 @@ export function start(port = 0, deps: Deps = {}) {
   const routines = createRoutines({
     dataDir,
     timer: deps.keepThreads === true,
+    projectRoot: deps.projectRoot ?? process.cwd(),
     fire: async (r) => {
       const made = await ask('POST', '/api/tasks', { goal: { text: r.prompt, budget: { unit: 'steps', ceiling: 20 } }, mode: 'ask' })
       if (!made.ok || !made.body.id) return { error: made.body.error ?? 'The task could not be created.' }
       const id = made.body.id
       await ask('POST', `/api/tasks/${id}`, { title: `${r.name} (scheduled)`.slice(0, 200) })
       // The turn can run for a long time and wait for approvals; its end is not this routine's business.
-      void ask('POST', `/api/tasks/${id}/messages`, { content: r.prompt }).then((sent) => {
-        if (!sent.ok) console.error(`scheduled routine ${r.id}: its task did not run: ${sent.body.error ?? 'failed'}`)
+      const done = ask('POST', `/api/tasks/${id}/messages`, { content: r.prompt }).then((sent) => {
+        if (sent.ok) return {}
+        console.error(`scheduled routine ${r.id}: its task did not run: ${sent.body.error ?? 'failed'}`)
+        return { error: sent.body.error ?? 'The task was made but its message was not sent.' }
       })
-      return { task: id }
+      return { task: id, done }
     },
   })
 

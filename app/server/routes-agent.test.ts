@@ -550,6 +550,54 @@ describe('routine routes and timer', () => {
     t.done()
   })
 
+  test('a failed send is kept as the last error, the next run waits for a task that is still working, and an unwritable folder does not throw', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'routines-'))
+    const clock = { t: new Date(2026, 11, 9, 8, 0).getTime() }
+    let end!: (v: { error?: string }) => void
+    let fired = 0
+    const r = createRoutines({ dataDir: dir, now: () => clock.t, fire: async () => { fired++; return { task: 't', done: new Promise((res) => { end = res }) } } })
+    const call = async (path: string, method = 'GET', body?: unknown) => {
+      const res = await r.handle(new Request(`http://127.0.0.1:7777${path}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }))
+      return { status: res?.status, body: (await res?.json()) as any }
+    }
+    const made = await call('/api/routines', 'POST', { prompt: 'p', schedule: daily })
+    expect((await call(`/api/routines/${made.body.id}/run`, 'POST', {})).status).toBe(202)
+    await Bun.sleep(0)
+    clock.t = new Date(2026, 11, 11, 10, 0).getTime()
+    r.tick()
+    expect(fired).toBe(1)
+    expect((await call(`/api/routines/${made.body.id}/run`, 'POST', {})).body.code).toBe('busy')
+    end({ error: 'No API key is saved.' })
+    await Bun.sleep(0)
+    expect((await call('/api/routines')).body.routines[0]).toMatchObject({ lastError: 'No API key is saved.', active: false })
+    writeFileSync(join(dir, 'blocker'), '')
+    const broken = createRoutines({ dataDir: join(dir, 'blocker', 'sub'), fire: async () => ({}) })
+    const res = await broken.handle(new Request('http://127.0.0.1:7777/api/routines', { method: 'POST', body: JSON.stringify({ prompt: 'x', schedule: daily }) }))
+    expect(res?.status).toBe(500)
+    rmSync(dir, { recursive: true, force: true })
+  })
+
+  test('a routine runs only in the project it was made in', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'routines-'))
+    const clock = { t: new Date(2026, 11, 9, 8, 0).getTime() }
+    const fired: string[] = []
+    const open = (projectRoot: string) => createRoutines({ dataDir: dir, projectRoot, now: () => clock.t, fire: async (x) => { fired.push(x.prompt); return { task: 't' } } })
+    const a = open('/work/alpha')
+    const made = await (await a.handle(new Request('http://127.0.0.1:7777/api/routines', { method: 'POST', body: JSON.stringify({ prompt: 'p', schedule: daily }) })))!.json() as any
+    expect(made.project).toBe('/work/alpha')
+    a.stop()
+    const b = open('/work/beta')
+    clock.t = new Date(2026, 11, 10, 10, 0).getTime()
+    b.tick()
+    expect(fired).toEqual([])
+    const run = await b.handle(new Request(`http://127.0.0.1:7777/api/routines/${made.id}/run`, { method: 'POST', body: '{}' }))
+    expect(run?.status).toBe(409)
+    expect(((await run!.json()) as any).code).toBe('elsewhere')
+    open('/work/alpha').tick()
+    expect(fired).toEqual(['p'])
+    rmSync(dir, { recursive: true, force: true })
+  })
+
   test('routines and dismissed prompts survive a restart, and the file is private', async () => {
     const t = routines()
     await t.call('/api/routines', 'POST', { prompt: 'keep me', schedule: daily })
