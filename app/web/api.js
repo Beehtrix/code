@@ -41,6 +41,7 @@ export function toTask(summary) {
     ...(summary?.archived === true ? { archived: true } : {}),
     ...(summary?.pinned === true ? { pinned: true } : {}),
     ...(summary?.ended ? { ended: String(summary.ended) } : {}),
+    ...(summary?.cancelled === true ? { cancelled: true } : {}),
   }
 }
 
