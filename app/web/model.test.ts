@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, chainRows, stepSummary, ago, plainText } from './model.js'
+import { PREVIEW_MAX, approvalCards, argsSummary, changeSummaryCard, gitPanel, goalCard, plural, sidebarTasks, pickRows, taskListKey, toolLineView, transcriptKey, liveWork, transcriptRows, truncate, undoCard, relativeTime, toolCalls, duration, stepGroups, turns, ranCommands, matchPath, parallelRuns, diffSegments, langOf, foldRuns, chainRows, stepSummary, ago, plainText, planNow } from './model.js'
 
 describe('truncate and plural', () => {
   test('cuts with an ellipsis only when longer than max', () => {
@@ -662,4 +662,12 @@ test('every command that runs side by side is listed, longest first', () => {
     { role: 'tool', content: 'Ran sleep 1', call: 'a', about: 'First', running: true, at: 10 },
   ])
   expect(liveWork(rows).running.map((r: any) => r.about)).toEqual(['First', 'Second'])
+})
+
+test('planNow: marked step, else first unfinished, none when idle', () => {
+  const a = [{ done: true }, { done: false }, { done: false }]
+  expect(planNow(a, true)).toBe(1)
+  expect(planNow([{ done: false }, { done: false, active: true }], true)).toBe(1)
+  expect(planNow([{ done: true }], true)).toBe(-1)
+  expect(planNow(a, false)).toBe(-1)
 })

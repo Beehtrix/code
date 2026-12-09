@@ -13,7 +13,7 @@ import { StatusDot } from '@astryxdesign/core/StatusDot'
 import { Text } from '@astryxdesign/core/Text'
 import { Timer } from '@astryxdesign/core/Timer'
 import { CheckCircleIcon, CheckIcon, ChevronRightIcon, MinusIcon, XMarkIcon } from '@heroicons/react/24/outline'
-import { agentState, chainRows, duration, foldRuns, pasteable, plural, stepGroups, stepSummary, toolCalls } from '../web/model.js'
+import { planNow, agentState, chainRows, duration, foldRuns, pasteable, plural, stepGroups, stepSummary, toolCalls } from '../web/model.js'
 
 const SHORT = 8
 const link = (label, onClick, key) => <Button key={key} label={label} variant="ghost" size="sm" onClick={onClick} />
@@ -248,10 +248,10 @@ export function Agents({ agents, alive, run, ...on }) {
   )
 }
 
-// The plan, from Claude's to-do list. While the task works, the step Claude says it is on spins. No step is guessed:
-// a list left over from an earlier turn has none marked.
+// The plan, from Claude's to-do list. While the task works, the step Claude says it is on spins, else the first
+// unfinished one. An idle task shows none running.
 export function Checklist({ items, busy, counts }) {
-  const current = busy ? items.findIndex((i) => i.active && !i.done) : -1
+  const current = planNow(items, busy)
   return (
     <ul className="fl-todo">
       {items.map((i, n) => (
@@ -271,7 +271,7 @@ export function usePlanLinks(id, items, busy, rows) {
   const seen = useRef({ id: '', map: new Map() })
   if (seen.current.id !== id) seen.current = { id, map: new Map(), fresh: true }
   const { map } = seen.current
-  const now = busy ? items.findIndex((i) => i.active && !i.done) : -1
+  const now = planNow(items, busy)
   for (const r of rows) {
     for (const it of r.items ?? []) {
       if (!it.call && !/^(Wrote|Updated|Read|Ran)\b/.test(it.text)) continue

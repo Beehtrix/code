@@ -27,6 +27,14 @@ export function truncate(text, max = PREVIEW_MAX) {
   return s.length <= max ? s : `${s.slice(0, max - 1)}…`
 }
 
+// The plan step a running task is on: the one Claude marked in progress, else the first not finished. A model that
+// forgets to mark a step must not leave the list all dotted circles after 16 actions. Idle tasks show none.
+export function planNow(items, busy) {
+  if (!busy) return -1
+  const marked = items.findIndex((i) => i.active && !i.done)
+  return marked >= 0 ? marked : items.findIndex((i) => !i.done)
+}
+
 export function plural(n, word) {
   return `${n} ${word}${n === 1 ? '' : 's'}`
 }
