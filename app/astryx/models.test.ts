@@ -224,3 +224,11 @@ test('find-in-thread: matches stay readable in the dark theme, the count is anno
   expect(find).toContain('Match ')
   expect(find).toContain('opener.current')
 })
+
+test('the thread tail keeps one order: actions, files changed, plan, then waiting', async () => {
+  const app = await Bun.file(new URL('./App.tsx', import.meta.url)).text()
+  const at = (s: string) => app.indexOf(s)
+  const order = [at('threadRows(turn.work)'), at('className="fl-changes"'), at('s20-files-plan'), at('{waiting ? (')]
+  expect(order.every((n) => n > 0)).toBe(true)
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+})

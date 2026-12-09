@@ -554,12 +554,6 @@ function Thread({ agent, onOpen, onPaste }) {
         return (
           <Fragment key={turn.key}>
             {turn.ask && show(turn.ask, { running: isLast && busy })}
-            {/* The plan sits under the ask it belongs to, then the actions that carry it out. */}
-            {isLast && agent.goal?.checklist.length > 0 && (
-              <Card variant="muted" padding={3} width="100%" className="fl-plan">
-                <Checklist items={agent.goal.checklist} busy={busy} counts={links.counts} />
-              </Card>
-            )}
             {/* A subagent keeps running while its command waits for approval. */}
             {threadRows(turn.work).map((row) => show(row, { live: isLast && busy && !waiting, busy: isLast && busy, alive: isLast && agent.working, run: turn.key }))}
             {turn.answer.map((row) => show(row, { foot: row === reply ? actions(row, text, { ms: turn.ms }) : undefined }))}
@@ -589,6 +583,12 @@ function Thread({ agent, onOpen, onPaste }) {
             ))}
           </Card>
         </ChatMessage>
+      )}
+      {/* Thread tail, always in this order: actions, files changed, plan, undo notice, then waiting or working. */}
+      {all.length > 0 && agent.goal?.checklist.length > 0 && (
+        <Card variant="muted" padding={3} width="100%" className="fl-plan s20-files-plan">
+          <Checklist items={agent.goal.checklist} busy={busy} counts={links.counts} />
+        </Card>
       )}
       {agent.undo && <ChatSystemMessage>{agent.undo.title}{agent.undo.reason ? `: ${agent.undo.reason}` : ''}{(agent.undo.skipped ?? []).slice(0, 20).map((k) => ` ${k.path} (${k.reason}).`)}</ChatSystemMessage>}
       {waiting ? (
